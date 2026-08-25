@@ -66,7 +66,11 @@ echo "==> installing build dependencies"
 # to run install hooks here, and this is the one place figless executes third
 # party code at build time.
 if command -v pnpm >/dev/null 2>&1; then
-  (cd "$WORK_DIR" && pnpm install --ignore-scripts --silent)
+  # --ignore-workspace: the clone lives under .upstream/ inside this repo, and
+  # this repo has a pnpm-workspace.yaml. Without it, pnpm resolves the workspace
+  # root to the figless checkout, finds the clone is not a member, installs
+  # nothing and still exits 0 — leaving the compile below without dependencies.
+  (cd "$WORK_DIR" && pnpm install --ignore-workspace --ignore-scripts --silent)
 else
   (cd "$WORK_DIR" && npm install --ignore-scripts --no-audit --no-fund --silent)
 fi
@@ -84,6 +88,16 @@ echo "==> built ${ACTUAL_COUNT} specs (upstream ${UPSTREAM_VERSION})"
 # take away most of the command support, so refuse instead.
 if [[ -n "$EXPECTED_COUNT" ]] && (( ACTUAL_COUNT * 2 < EXPECTED_COUNT )); then
   die "only ${ACTUAL_COUNT} specs built, expected around ${EXPECTED_COUNT}; refusing to install"
+fi
+
+# index.json is derived from the source tree, so it lists every completion even
+# when not a single spec compiled. Counting what actually landed on disk is the
+# only check that catches a compile that failed for every spec and still exited
+# 0 — which looks exactly like a healthy store until the popup comes up empty.
+EMITTED_COUNT="$(find "$BUILD_DIR" -type f -name '*.js' | wc -l | tr -d ' ')"
+echo "==> emitted ${EMITTED_COUNT} spec files"
+if (( EMITTED_COUNT * 2 < ACTUAL_COUNT )); then
+  die "index.json lists ${ACTUAL_COUNT} completions but only ${EMITTED_COUNT} spec files were emitted; the dependency install or the compile failed"
 fi
 
 echo "==> installing into ${OUT_DIR}"
