@@ -9,6 +9,7 @@ from __future__ import annotations
 import os
 import sys
 import tempfile
+import time
 
 import pytest
 
@@ -57,7 +58,7 @@ def test_shell_connects_and_identifies_itself(shell, host):
     assert hello["pid"] > 0
     assert hello["shell"].endswith("zsh")
     assert hello["shellVersion"]
-    assert hello["integration"] == "1"
+    assert hello["integration"] == "2"
     assert hello["cwd"]
 
 
@@ -292,6 +293,74 @@ def test_host_insertion_can_execute(shell, host):
     host.session.apply(delete=3, insert="echo executed-by-host", execute=True)
     shell.drain(timeout=1.0)
     assert "executed-by-host" in shell.output[marker:]
+
+
+@pytest.mark.parametrize("delay", [0.0, 0.01, 0.05, 0.2])
+def test_an_insertion_is_applied_without_further_input(host, socket_path, delay):
+    """
+    The app answers a key from state it already holds, then sends the resulting
+    edit a moment later — so both can arrive in one read. Returning as soon as
+    the verdict was seen stranded the edit in the receive buffer, and it only
+    surfaced when unrelated socket traffic woke the watcher: press Enter,
+    nothing happens, type another character and the completion appears.
+    """
+    import threading
+
+    def on_key(_key):
+        def later():
+            time.sleep(delay)
+            host.session.apply(delete=0, insert="Documents/")
+        threading.Thread(target=later, daemon=True).start()
+        return True
+
+    host.consume_keys = on_key
+    with ZshSession(INTEGRATION, socket_path) as shell:
+        host.wait_for(lambda: bool(host.sessions), what="the shell to connect")
+        shell.type("cd ")
+        host.wait_for_buffer("cd ")
+
+        shell.press("enter")
+        # No further input: the edit has to land on its own.
+        host.wait_for_buffer("cd Documents/", timeout=3)
+
+
+def test_an_insertion_left_over_from_a_finished_line_is_discarded(shell, host):
+    """
+    An edit computed for a line the user has already run must not be inserted
+    into whatever they type next. Every prompt line carries a generation, and
+    the shell drops an edit stamped with an older one.
+    """
+    host.consume_keys = lambda _key: False
+
+    shell.type("true")
+    host.wait_for_buffer("true")
+    finished_generation = host.session.generation
+
+    shell.press("enter")
+    host.wait_for(lambda: len(host.session.prompts) >= 2, what="a new prompt")
+
+    # The app computed this for the line that has now been run.
+    host.session.apply(delete=0, insert="STALE", generation=finished_generation)
+    time.sleep(0.3)
+
+    shell.type("echo ok")
+    edit = host.wait_for_buffer("echo ok", timeout=3)
+    assert "STALE" not in edit["buffer"]
+    assert host.session.generation > finished_generation, (
+        "the shell should have moved on to a new prompt line"
+    )
+
+
+def test_an_insertion_for_the_current_line_is_still_applied(shell, host):
+    """The generation guard must not reject a legitimate edit."""
+    host.consume_keys = lambda _key: True
+    shell.type("cd ")
+    host.wait_for_buffer("cd ")
+
+    shell.press("tab")
+    host.wait_for(lambda: bool(host.session.keys), what="the tab key")
+    host.session.apply(delete=0, insert="Documents/")
+    host.wait_for_buffer("cd Documents/", timeout=3)
 
 
 def test_a_deletion_larger_than_the_buffer_is_clamped(shell, host):

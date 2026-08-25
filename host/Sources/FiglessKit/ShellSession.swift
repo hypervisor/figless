@@ -16,6 +16,9 @@ public final class ShellSession {
     /// there is no line to complete.
     public private(set) var isRunningCommand = false
     public private(set) var lastEditSerial = 0
+    /// The prompt line the shell is currently editing. Echoed back on any edit
+    /// so the shell can discard one computed for a line it has moved past.
+    public private(set) var generation = 0
     public private(set) var lastActivity = Date()
 
     /// Whether the shell currently thinks the popup is up.
@@ -34,6 +37,7 @@ public final class ShellSession {
         // from the same run.
         if edit.serial != 0 && edit.serial < lastEditSerial { return false }
         lastEditSerial = edit.serial
+        generation = edit.generation
         buffer = edit.buffer
         cursor = max(0, min(edit.cursor, edit.buffer.count))
         if let cwd = edit.cwd, !cwd.isEmpty { self.cwd = cwd }

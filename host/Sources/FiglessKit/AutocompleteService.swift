@@ -486,7 +486,8 @@ public final class AutocompleteService: NSObject {
         }
         guard let session else { return false }
 
-        let adjusted = Self.inCharacters(edit, buffer: session.buffer, cursor: session.cursor)
+        var adjusted = Self.inCharacters(edit, buffer: session.buffer, cursor: session.cursor)
+        adjusted.generation = session.generation
         Log.debug("insert: delete \(adjusted.deleteBefore), insert \(adjusted.insert.count) chars")
         session.send(adjusted.hostMessage)
         return true

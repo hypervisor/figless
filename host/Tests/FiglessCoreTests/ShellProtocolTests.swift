@@ -77,8 +77,32 @@ struct ShellProtocolTests {
         let line = HostMessage.apply(
             .init(deleteBefore: 2, insert: "checkout ", cursorLeft: 0, execute: false)
         ).shellLine()
-        #expect(line == #"{"t":"apply","del":2,"left":0,"exec":false,"ins":"checkout "}"#)
+        #expect(line == #"{"t":"apply","del":2,"left":0,"exec":false,"gen":0,"ins":"checkout "}"#)
         #expect(line.hasSuffix(#""}"#))
+    }
+
+    /// The shell drops an edit stamped with a generation older than the line
+    /// it is currently editing, so the stamp has to survive the wire.
+    @Test("apply carries the line generation")
+    func applyCarriesGeneration() throws {
+        let line = HostMessage.apply(
+            .init(deleteBefore: 0, insert: "x", cursorLeft: 0, execute: false, generation: 7)
+        ).shellLine()
+        #expect(line.contains(#""gen":7"#))
+
+        let decoded = try JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any]
+        #expect(decoded?["gen"] as? Int == 7)
+    }
+
+    @Test("an edit reports the line generation")
+    func editCarriesGeneration() throws {
+        let edit = ShellMessage.Edit(buffer: "cd ", cursor: 3, cwd: "/tmp",
+                                     serial: 1, generation: 4)
+        guard case .edit(let decoded) = try roundTrip(.edit(edit)) else {
+            Issue.record("expected edit")
+            return
+        }
+        #expect(decoded.generation == 4)
     }
 
     @Test("apply escapes the insertion")

@@ -31,11 +31,21 @@ class Session:
     def send_raw(self, line: str) -> None:
         self.conn.sendall((line + "\n").encode())
 
-    def apply(self, delete: int = 0, insert: str = "", left: int = 0, execute: bool = False) -> None:
+    @property
+    def generation(self) -> int:
+        """The prompt line the shell last reported editing."""
+        for edit in reversed(self.edits):
+            if "gen" in edit:
+                return edit["gen"]
+        return 0
+
+    def apply(self, delete: int = 0, insert: str = "", left: int = 0,
+              execute: bool = False, generation: int | None = None) -> None:
         """Push a buffer edit, with `ins` last, as the real host does."""
+        gen = self.generation if generation is None else generation
         payload = (
-            '{"t":"apply","del":%d,"left":%d,"exec":%s,"ins":"%s"}'
-            % (delete, left, "true" if execute else "false", _json_escape(insert))
+            '{"t":"apply","del":%d,"left":%d,"exec":%s,"gen":%d,"ins":"%s"}'
+            % (delete, left, "true" if execute else "false", gen, _json_escape(insert))
         )
         self.send_raw(payload)
 

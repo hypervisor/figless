@@ -64,12 +64,17 @@ public enum ShellMessage: Equatable {
         public var cwd: String?
         /// Monotonic per-session counter; lets the host drop out-of-order updates.
         public var serial: Int
+        /// Which prompt line this belongs to. Echoed back on any resulting
+        /// edit so the shell can discard one computed for a line it has
+        /// already accepted.
+        public var generation: Int
 
-        public init(buffer: String, cursor: Int, cwd: String?, serial: Int) {
+        public init(buffer: String, cursor: Int, cwd: String?, serial: Int, generation: Int = 0) {
             self.buffer = buffer
             self.cursor = cursor
             self.cwd = cwd
             self.serial = serial
+            self.generation = generation
         }
     }
 
@@ -141,12 +146,16 @@ public enum HostMessage: Equatable {
         public var cursorLeft: Int
         /// Accept the line once the edit is applied.
         public var execute: Bool
+        /// The prompt line this edit was computed for.
+        public var generation: Int
 
-        public init(deleteBefore: Int, insert: String, cursorLeft: Int, execute: Bool) {
+        public init(deleteBefore: Int, insert: String, cursorLeft: Int,
+                    execute: Bool, generation: Int = 0) {
             self.deleteBefore = deleteBefore
             self.insert = insert
             self.cursorLeft = cursorLeft
             self.execute = execute
+            self.generation = generation
         }
     }
 }
@@ -158,7 +167,7 @@ extension ShellMessage: Codable {
         case t, v
         case session, pid, tty, shell, shellVersion, terminal, termSession, cwd, hostname
         case integration, env
-        case buffer, cursor, serial
+        case buffer, cursor, serial, gen
         case exit, alias
         case key
     }
@@ -186,7 +195,8 @@ extension ShellMessage: Codable {
                 buffer: try c.decodeIfPresent(String.self, forKey: .buffer) ?? "",
                 cursor: try c.decodeIfPresent(Int.self, forKey: .cursor) ?? 0,
                 cwd: try c.decodeIfPresent(String.self, forKey: .cwd),
-                serial: try c.decodeIfPresent(Int.self, forKey: .serial) ?? 0
+                serial: try c.decodeIfPresent(Int.self, forKey: .serial) ?? 0,
+                generation: try c.decodeIfPresent(Int.self, forKey: .gen) ?? 0
             ))
         case "prompt":
             self = .prompt(.init(
@@ -234,6 +244,7 @@ extension ShellMessage: Codable {
             try c.encode(e.cursor, forKey: .cursor)
             try c.encodeIfPresent(e.cwd, forKey: .cwd)
             try c.encode(e.serial, forKey: .serial)
+            try c.encode(e.generation, forKey: .gen)
         case .prompt(let p):
             try c.encode("prompt", forKey: .t)
             try c.encode(p.cwd, forKey: .cwd)
@@ -255,7 +266,7 @@ extension ShellMessage: Codable {
 
 extension HostMessage: Codable {
     private enum CodingKeys: String, CodingKey {
-        case t, serial, consumed, del, ins, left, exec, on
+        case t, serial, consumed, del, ins, left, exec, on, gen
     }
 
     public init(from decoder: Decoder) throws {
@@ -271,7 +282,8 @@ extension HostMessage: Codable {
                 deleteBefore: try c.decodeIfPresent(Int.self, forKey: .del) ?? 0,
                 insert: try c.decodeIfPresent(String.self, forKey: .ins) ?? "",
                 cursorLeft: try c.decodeIfPresent(Int.self, forKey: .left) ?? 0,
-                execute: try c.decodeIfPresent(Bool.self, forKey: .exec) ?? false
+                execute: try c.decodeIfPresent(Bool.self, forKey: .exec) ?? false,
+                generation: try c.decodeIfPresent(Int.self, forKey: .gen) ?? 0
             ))
         case "visible":
             self = .visible(try c.decodeIfPresent(Bool.self, forKey: .on) ?? false)
@@ -295,6 +307,7 @@ extension HostMessage: Codable {
             try c.encode(a.deleteBefore, forKey: .del)
             try c.encode(a.cursorLeft, forKey: .left)
             try c.encode(a.execute, forKey: .exec)
+            try c.encode(a.generation, forKey: .gen)
             try c.encode(a.insert, forKey: .ins)
         case .visible(let on):
             try c.encode("visible", forKey: .t)
@@ -322,7 +335,8 @@ extension HostMessage: Codable {
             return #"{"t":"mute","on":\#(on)}"#
         case .apply(let a):
             return #"{"t":"apply","del":\#(a.deleteBefore),"left":\#(a.cursorLeft),"#
-                + #""exec":\#(a.execute),"ins":"\#(Self.escape(a.insert))"}"#
+                + #""exec":\#(a.execute),"gen":\#(a.generation),"#
+                + #""ins":"\#(Self.escape(a.insert))"}"#
         }
     }
 

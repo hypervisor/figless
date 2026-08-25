@@ -37,10 +37,13 @@ zmodload zsh/datetime 2>/dev/null || return 0
 zmodload zsh/terminfo 2>/dev/null
 
 typeset -g _figless_loaded=1
-typeset -g _figless_version="1"
+typeset -g _figless_version="2"
 typeset -g _figless_sock="${XDG_DATA_HOME:-$HOME/.local/share}/figless/shell.sock"
 typeset -gi _figless_fd=0
 typeset -gi _figless_serial=0
+# Bumped at every new prompt line. An edit produced for an earlier line must
+# not be applied to a later one.
+typeset -gi _figless_generation=0
 typeset -gi _figless_key_serial=0
 typeset -g _figless_session=""
 typeset -g _figless_last=""
@@ -230,7 +233,13 @@ _figless_handle() {
 
   case $msg in
     *'"t":"apply"'*)
-      local del=0 ins="" left=0 exec=0
+      local del=0 ins="" left=0 exec=0 gen=-1
+      [[ $msg == (#b)*'"gen":'(-#[0-9]##)* ]] && gen=$match[1]
+      # An edit computed for a line that has already been accepted would
+      # otherwise be inserted into whatever the user is typing now.
+      if (( gen >= 0 && gen != _figless_generation )); then
+        return 0
+      fi
       [[ $msg == (#b)*'"del":'([0-9]##)* ]] && del=$match[1]
       [[ $msg == (#b)*'"left":'([0-9]##)* ]] && left=$match[1]
       [[ $msg == *'"exec":true'* ]] && exec=1
@@ -310,11 +319,12 @@ _figless_report() {
   local buf=$REPLY
   _figless_json_escape "$PWD"
   (( _figless_serial++ ))
-  _figless_send "{\"t\":\"edit\",\"buffer\":\"$buf\",\"cursor\":$CURSOR,\"cwd\":\"$REPLY\",\"serial\":$_figless_serial}"
+  _figless_send "{\"t\":\"edit\",\"buffer\":\"$buf\",\"cursor\":$CURSOR,\"cwd\":\"$REPLY\",\"serial\":$_figless_serial,\"gen\":$_figless_generation}"
 }
 
 _figless_line_init() {
   _figless_last=""
+  (( _figless_generation++ ))
   if _figless_connect; then
     # Watch for pushed messages only while a line is being edited.
     zle -F -w $_figless_fd _figless_on_readable
@@ -327,6 +337,9 @@ _figless_line_finish() {
   _figless_visible=0
   _figless_unbind_escape
   _figless_last=""
+  # Anything still unread belongs to the line that just ended. Applying it to
+  # the next one would insert into the wrong command.
+  _figless_rx=""
   _figless_send '{"t":"edit","buffer":"","cursor":0,"serial":0}'
 }
 
@@ -386,19 +399,42 @@ _figless_ask() {
   # original widget rather than freezing the line editor: a shell that stops
   # responding to Enter because a helper is stuck is far worse than a popup
   # that misses a keystroke.
+  #
+  # Once the verdict is in hand, keep draining the receive buffer before
+  # returning. The app answers a key from state it already has and then sends
+  # the resulting edit a moment later, so both can land in a single read —
+  # and returning the instant the verdict is seen would strand the edit in
+  # $_figless_rx, where nothing looks at it again until the socket happens to
+  # become readable. That is the "press Enter, nothing inserts, type another
+  # character and it suddenly appears" bug.
+  local -i verdict=1 decided=0
   local -F deadline=$(( EPOCHREALTIME + 0.15 ))
   while (( EPOCHREALTIME < deadline )); do
     while _figless_take_line; do
       [[ -z $REPLY ]] && continue
-      if [[ $REPLY == *'"t":"key"'*"\"serial\":$serial"* ]]; then
-        [[ $REPLY == *'"consumed":true'* ]] && return 0
-        return 1
+      if (( ! decided )) && [[ $REPLY == *'"t":"key"'*"\"serial\":$serial"* ]]; then
+        decided=1
+        [[ $REPLY == *'"consumed":true'* ]] && verdict=0
+        continue
       fi
       _figless_handle "$REPLY"
     done
+    (( decided )) && return $verdict
     _figless_drain $_figless_fd 0.02 || { _figless_disconnect; return 1 }
   done
   return 1
+}
+
+# Apply anything already sitting in the receive buffer.
+#
+# Cheap — no I/O, just whatever a previous read left behind. Called at the end
+# of every widget so a message can never sit unprocessed waiting for unrelated
+# socket traffic to wake the watcher.
+_figless_pump() {
+  local REPLY
+  while _figless_take_line; do
+    [[ -n $REPLY ]] && _figless_handle "$REPLY"
+  done
 }
 
 # Which key was actually pressed. Sets $REPLY.
@@ -421,12 +457,14 @@ _figless_dispatch() {
   shift
   local REPLY
   if _figless_key_name && _figless_ask "$REPLY"; then
-    # The popup handled it. Any resulting buffer edit arrives asynchronously
-    # over the socket and is applied by _figless_on_readable / _figless_apply.
+    # The popup handled it. Any resulting buffer edit either arrived while we
+    # were waiting, or turns up on the socket watcher a moment later.
+    _figless_pump
     zle -R
     return 0
   fi
   _figless_run_original "$widget" "$@"
+  _figless_pump
 }
 
 _figless_run_original() {

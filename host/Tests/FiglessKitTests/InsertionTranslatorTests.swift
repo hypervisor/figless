@@ -112,6 +112,6 @@ struct InsertionTranslatorTests {
     @Test("the shell message keeps the insertion last")
     func toHostMessage() {
         let line = InsertionTranslator.decode("\u{08}\u{08}checkout ").hostMessage.shellLine()
-        #expect(line == #"{"t":"apply","del":2,"left":0,"exec":false,"ins":"checkout "}"#)
+        #expect(line == #"{"t":"apply","del":2,"left":0,"exec":false,"gen":0,"ins":"checkout "}"#)
     }
 }

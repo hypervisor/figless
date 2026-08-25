@@ -19,19 +19,24 @@ public enum InsertionTranslator {
         public var insert: String
         public var cursorLeft: Int
         public var execute: Bool
+        /// Filled in by the service from the session; see ShellSession.generation.
+        public var generation: Int
 
-        public init(deleteBefore: Int, insert: String, cursorLeft: Int, execute: Bool) {
+        public init(deleteBefore: Int, insert: String, cursorLeft: Int,
+                    execute: Bool, generation: Int = 0) {
             self.deleteBefore = deleteBefore
             self.insert = insert
             self.cursorLeft = cursorLeft
             self.execute = execute
+            self.generation = generation
         }
 
         public var hostMessage: HostMessage {
             .apply(.init(deleteBefore: deleteBefore,
                          insert: insert,
                          cursorLeft: cursorLeft,
-                         execute: execute))
+                         execute: execute,
+                         generation: generation))
         }
     }
 
