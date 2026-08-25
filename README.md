@@ -9,9 +9,12 @@ macOS 13+, zsh, iTerm2 or Terminal.app.
 ## Install
 
 ```bash
-./scripts/make-signing-cert.sh
-./scripts/install-dev.sh
+make install
 ```
+
+That builds the app, installs the specs, adds the block to `.zshrc` and starts
+the app. Re-run it any time — after a pull, or to repair an install; every step
+is idempotent. `make help` lists the rest.
 
 Grant Accessibility when macOS asks. Open a new tab, type `git ` and wait a
 beat.
@@ -21,7 +24,7 @@ Accessibility entry: remove Figless from System Settings → Privacy & Security 
 Accessibility with the minus button, add `out/Figless.app` back, then
 `figless restart`.
 
-`figless uninstall` reverses all of it.
+`figless uninstall` (or `make uninstall`) reverses all of it.
 
 ## What you get
 

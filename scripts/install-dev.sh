@@ -69,9 +69,10 @@ step "linking the figless CLI"
 mkdir -p "$BIN_DIR"
 ln -sf "${APP}/Contents/Helpers/figless" "${BIN_DIR}/figless"
 echo "    ${BIN_DIR}/figless"
+BIN_DIR_ON_PATH=1
 case ":${PATH}:" in
   *":${BIN_DIR}:"*) ;;
-  *) echo "    note: ${BIN_DIR} is not on your PATH; add it to use \`figless\` directly" ;;
+  *) BIN_DIR_ON_PATH=0 ;;
 esac
 
 # --- 4. specs ---------------------------------------------------------------
@@ -101,3 +102,16 @@ echo
 echo "Done. Open a new terminal tab, or run \`exec zsh\`, then type \`git \` and wait a beat."
 echo
 "${APP}/Contents/Helpers/figless" status || true
+
+# Last, so it is the thing still on screen. The popup does not need this — that
+# runs from .zshrc — but every `figless` command does, and a missing PATH entry
+# otherwise looks like a broken install.
+if [[ $BIN_DIR_ON_PATH -eq 0 ]]; then
+  cat <<EOF
+
+Warning: ${BIN_DIR} is not on your PATH, so the \`figless\` command will not run.
+The popup itself does not need it. To fix:
+
+  echo 'export PATH="\$HOME/.local/bin:\$PATH"' >> ~/.zshrc && exec zsh
+EOF
+fi

@@ -31,6 +31,23 @@ done
 
 die() { echo "build: $*" >&2; exit 1; }
 
+# Is this spec store actually usable?
+#
+# `index.json` is generated from the upstream source tree, so build-specs.sh
+# writes it whether or not a single spec compiled. Its presence says nothing
+# about whether anything can complete, and a store with an index and no specs
+# behind it produces a popup that comes up empty. Only the files answer this.
+specs_usable() {
+  local dir="$1"
+  [[ -f "${dir}/index.json" ]] || return 1
+  # The store's own entry point and the dynamic/ generator runtime are not
+  # specs. -quit stops at the first real one, so this stays cheap.
+  local found
+  found="$(find "$dir" -name '*.js' \
+    ! -path "${dir}/index.js" ! -path "${dir}/dynamic/*" -print -quit 2>/dev/null)"
+  [[ -n "$found" ]]
+}
+
 cd "$REPO_ROOT"
 
 # --- the popup UI -----------------------------------------------------------
@@ -46,9 +63,20 @@ fi
 
 # --- the completion specs ---------------------------------------------------
 
-if [[ $SKIP_SPECS -eq 0 && ! -f "${REPO_ROOT}/dist/specs/index.json" ]]; then
-  echo "==> building the completion specs"
-  bash "${REPO_ROOT}/scripts/build-specs.sh"
+if [[ $SKIP_SPECS -eq 0 ]]; then
+  if specs_usable "${REPO_ROOT}/dist/specs"; then
+    echo "==> completion specs already built"
+  else
+    if [[ -e "${REPO_ROOT}/dist/specs" ]]; then
+      # Checking only for index.json here is what let an empty store survive
+      # every rebuild and every reinstall.
+      echo "==> dist/specs holds no specs; rebuilding it"
+      rm -rf "${REPO_ROOT}/dist/specs"
+    else
+      echo "==> building the completion specs"
+    fi
+    bash "${REPO_ROOT}/scripts/build-specs.sh"
+  fi
 fi
 
 # --- the host ---------------------------------------------------------------
@@ -83,8 +111,12 @@ cp "${REPO_ROOT}/scripts/update-specs.sh" "${REPO_ROOT}/scripts/build-specs.sh" 
    "${APP}/Contents/Resources/scripts/"
 cp "${REPO_ROOT}/specs/upstream.json" "${APP}/Contents/Resources/scripts/../"
 
-if [[ -f "${REPO_ROOT}/dist/specs/index.json" ]]; then
+if specs_usable "${REPO_ROOT}/dist/specs"; then
   cp -R "${REPO_ROOT}/dist/specs" "${APP}/Contents/Resources/specs"
+elif [[ -f "${REPO_ROOT}/dist/specs/index.json" ]]; then
+  # Reachable with --skip-specs. Bundling this would install a store that looks
+  # healthy everywhere and completes nothing, so refuse.
+  die "dist/specs has an index but no spec files, so nothing would complete. Run scripts/build-specs.sh."
 else
   echo "build: warning: no specs bundled; run scripts/build-specs.sh" >&2
 fi
@@ -154,4 +186,4 @@ fi
 
 echo
 echo "Built ${APP}"
-echo "Install the shell integration with: ./scripts/install-dev.sh"
+echo "Install the shell integration with: make install"

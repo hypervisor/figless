@@ -7,11 +7,26 @@ python3 -m venv .venv && .venv/bin/pip install -r tests/requirements.txt
 
 ## Building
 
+The Makefile wraps everything below; `make help` lists the targets.
+
 ```bash
-./scripts/build.sh              # Figless.app into out/
-./scripts/build.sh --skip-ui --skip-specs   # host only, for a fast loop
-./scripts/make-signing-cert.sh  # once
+make install   # build and install; idempotent, so it is also how you update
+make build     # Figless.app into out/
+make host      # host only, for a fast loop
+make cert      # once
 ```
+
+The scripts underneath still work on their own, and take flags the Makefile
+does not expose:
+
+```bash
+./scripts/build.sh --debug --universal
+```
+
+`build.sh` reuses `dist/specs` when it holds actual spec files, and rebuilds it
+when it does not. An index with nothing behind it is the shape a spec compile
+leaves when it fails, and it produces a popup that comes up empty while every
+other check passes.
 
 Run the certificate script before you start rebuilding. macOS ties an
 Accessibility grant to the app's code signature, and an ad-hoc signature is
@@ -36,11 +51,14 @@ it in a real `NSPanel`.
 ## Tests
 
 ```bash
-pnpm vitest run                      # popup and parser, from upstream (174)
-./scripts/test-host.sh               # app and CLI (103)
-.venv/bin/python -m pytest tests -q  # zsh under a real pty (73)
-pnpm run test:visual                 # screenshot regressions (11)
+make test          # popup and parser (174) plus app and CLI (108)
+make test-shell    # zsh under a real pty (73)
+make test-visual   # screenshot regressions (11)
+make test-all      # all of it
 ```
+
+which run `pnpm vitest run`, `./scripts/test-host.sh`,
+`.venv/bin/python -m pytest tests -q` and `pnpm run test:visual` respectively.
 
 `test-host.sh` exists because `swift test` cannot find its test framework when
 only the Command Line Tools are installed; it supplies the search paths.
