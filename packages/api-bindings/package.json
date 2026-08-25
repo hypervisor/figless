@@ -1,0 +1,31 @@
+{
+  "name": "@figless/api-bindings",
+  "version": "0.1.0",
+  "license": "MIT",
+  "type": "module",
+  "exports": "./dist/index.js",
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "generate-requests": "tsx codegen/generate-requests.ts && prettier -w src/requests.ts",
+    "build": "tsc",
+    "clean": "rm -rf dist"
+  },
+  "dependencies": {
+    "@figless/proto": "workspace:^",
+    "@bufbuild/protobuf": "2.14.0"
+  },
+  "devDependencies": {
+    "@figless/tsconfig": "workspace:^",
+    "@types/node": "^22.15.20",
+    "typescript": "^5.8.3",
+    "@figless/types": "workspace:^",
+    "ts-morph": "^26.0.0",
+    "tsx": "^4.19.4",
+    "prettier": "^3.4.2"
+  }
+}

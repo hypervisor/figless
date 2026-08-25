@@ -1,0 +1,31 @@
+{
+  "name": "@figless/api-bindings-wrappers",
+  "version": "0.1.0",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./dist/index.js",
+    "./*": "./dist/*.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "tsc",
+    "clean": "rm -rf dist"
+  },
+  "dependencies": {
+    "@figless/api-bindings": "workspace:^",
+    "loglevel": "^1.9.2"
+  },
+  "devDependencies": {
+    "@figless/tsconfig": "workspace:^",
+    "@figless/types": "workspace:^",
+    "@figless/shared": "workspace:^",
+    "@withfig/autocomplete-types": "^1.31.0",
+    "typescript": "^5.8.3"
+  }
+}

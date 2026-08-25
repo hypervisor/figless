@@ -1,0 +1,48 @@
+figless bundles and adapts third-party code.
+
+## aws/amazon-q-developer-cli-autocomplete
+
+Licensed MIT OR Apache-2.0. Copyright Amazon.com, Inc. or its affiliates.
+https://github.com/aws/amazon-q-developer-cli-autocomplete
+
+Vendored, with the Amazon package scope renamed and telemetry removed:
+
+  packages/autocomplete          the popup: components, stylesheet, state,
+                                 keyboard handling, suggestion sorting,
+                                 generator scheduling and caching
+  packages/autocomplete-parser   spec resolution and argument parsing
+  packages/shell-parser          command-line tokenising
+  packages/api-bindings          the protobuf request layer
+  packages/api-bindings-wrappers
+  packages/shared
+  packages/fuzzysort
+  proto/fig.proto                trimmed to the autocomplete subset
+  proto/fig_common.proto
+
+Ported to Swift, each noted at the top of the file:
+
+  host/Sources/FiglessKit/CaretTracker.swift
+      from crates/macos-utils/src/caret_position.rs
+  host/Sources/FiglessKit/AutocompleteWindow.swift
+      placement from update_window_geometry in
+      crates/fig_desktop/src/webview/window.rs
+  host/Sources/FiglessKit/AssetProvider.swift
+      from crates/fig_desktop/src/protocol/icons.rs and the macOS icon_lookup
+      in crates/fig_desktop/src/platform/macos.rs
+  host/Sources/FiglessKit/APIDispatcher.swift
+      the request surface of crates/fig_desktop_api
+
+## withfig/autocomplete
+
+Licensed MIT. https://github.com/withfig/autocomplete
+
+  assets/icons/    the suggestion glyphs
+  the completion-spec collection, compiled at build time from the revision
+  pinned in specs/upstream.json and installed to
+  ~/.local/share/figless/specs
+
+## Dependencies
+
+Fetched at build time, not vendored: swift-protobuf (Apache-2.0), React (MIT),
+@bufbuild/protobuf (Apache-2.0), and the rest declared in package.json and
+host/Package.swift.

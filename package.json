@@ -1,0 +1,31 @@
+{
+  "name": "figless",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Fig-style graphical terminal autocomplete for macOS",
+  "license": "MIT",
+  "type": "module",
+  "packageManager": "pnpm@10.11.0",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "pnpm -r --filter @figless/proto build && pnpm -r --filter @figless/shared --filter @figless/shell-parser --filter @figless/api-bindings build && pnpm -r --filter @figless/api-bindings-wrappers build && pnpm -r --filter @figless/autocomplete-parser build && pnpm -r --filter @figless/autocomplete build",
+    "dev": "pnpm --filter @figless/autocomplete dev",
+    "test": "vitest run",
+    "clean": "pnpm -r clean",
+    "harness": "node scripts/dev-server.mjs",
+    "test:shell": ".venv/bin/python -m pytest tests -q",
+    "test:visual": "bash scripts/make-visual-fixture.sh && playwright test",
+    "test:all": "pnpm vitest run && bash scripts/test-host.sh && .venv/bin/python -m pytest tests -q && pnpm run test:visual"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.62.1",
+    "@vitejs/plugin-react": "^4.3.4",
+    "jsdom": "^30.0.1",
+    "prettier": "^3.4.2",
+    "typescript": "^5.8.3",
+    "vite": "^6.3.4",
+    "vitest": "^3.0.8"
+  }
+}

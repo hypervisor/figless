@@ -1,0 +1,9 @@
+{
+  "extends": "@figless/tsconfig/base.json",
+  "compilerOptions": {
+    "outDir": "dist",
+    "rootDir": "src",
+    "types": ["@withfig/autocomplete-types", "@figless/types"]
+  },
+  "include": ["src"]
+}

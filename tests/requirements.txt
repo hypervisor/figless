@@ -1,0 +1,6 @@
+# The zsh integration tests drive a real interactive shell under a
+# pseudoterminal. pytest is the only dependency; pty, socket and threading are
+# all standard library.
+#
+#   python3 -m venv .venv && .venv/bin/pip install -r tests/requirements.txt
+pytest>=8.0

@@ -1,0 +1,9 @@
+{
+  "name": "@figless/fuzzysort",
+  "version": "0.1.0",
+  "license": "MIT",
+  "type": "module",
+  "exports": "./fuzzysort.js",
+  "types": "./fuzzysort.d.ts",
+  "files": ["*"]
+}

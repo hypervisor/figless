@@ -1,0 +1,56 @@
+{
+  "name": "@figless/autocomplete",
+  "private": true,
+  "version": "0.1.0",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "vitest",
+    "clean": "rm -rf dist"
+  },
+  "browserslist": [
+    "safari >= 15"
+  ],
+  "dependencies": {
+    "@bufbuild/protobuf": "2.14.0",
+    "@fig/autocomplete-helpers": "^2.0.0",
+    "@fig/autocomplete-shared": "^1.1.2",
+    "@figless/api-bindings": "workspace:^",
+    "@figless/api-bindings-wrappers": "workspace:^",
+    "@figless/autocomplete-parser": "workspace:^",
+    "@figless/proto": "workspace:^",
+    "@figless/shell-parser": "workspace:^",
+    "@juggle/resize-observer": "^3.4.0",
+    "deep-object-diff": "^1.1.9",
+    "loglevel": "^1.9.2",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "react-window": "^1.8.11",
+    "tailwind-merge": "^3.2.0",
+    "use-resize-observer": "^9.1.0",
+    "util": "^0.12.5",
+    "zustand": "^4.5.6"
+  },
+  "devDependencies": {
+    "@figless/fuzzysort": "workspace:^",
+    "@figless/shared": "workspace:^",
+    "@figless/tsconfig": "workspace:^",
+    "@figless/types": "workspace:^",
+    "@types/node": "^22.15.20",
+    "@types/react": "^18.3.18",
+    "@types/react-dom": "^18.3.5",
+    "@types/react-window": "^1.8.8",
+    "@types/semver": "^7.7.0",
+    "@vitejs/plugin-react": "^4.3.4",
+    "@withfig/autocomplete-types": "^1.31.0",
+    "autoprefixer": "^10.4.21",
+    "postcss": "^8.5.3",
+    "tailwindcss": "^3.4.17",
+    "typescript": "^5.8.3",
+    "vite": "^6.3.4",
+    "vitest": "^3.0.8"
+  }
+}

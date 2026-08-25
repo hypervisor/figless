@@ -1,0 +1,103 @@
+#!/usr/bin/env bash
+#
+# Install figless from a checkout.
+#
+# Everything here is reversible with `figless uninstall`, and every step is
+# idempotent: run it as often as you like.
+#
+#   1. build the app if it is not built
+#   2. put the zsh integration where .zshrc will source it
+#   3. link the `figless` CLI onto PATH
+#   4. install the completion specs
+#   5. add the block to .zshrc
+#   6. start the app
+#
+# usage: install-dev.sh [--no-build] [--no-start] [--link] [--rebuild-specs]
+
+set -euo pipefail
+
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+DATA_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/figless"
+BIN_DIR="${HOME}/.local/bin"
+APP="${REPO_ROOT}/out/Figless.app"
+DO_BUILD=1
+DO_START=1
+LINK_SHELL=0
+REBUILD_SPECS=0
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --no-build) DO_BUILD=0; shift ;;
+    --no-start) DO_START=0; shift ;;
+    # Symlink the integration instead of copying it, so editing
+    # shell/figless.zsh takes effect in the next new shell.
+    --link) LINK_SHELL=1; shift ;;
+    --rebuild-specs) REBUILD_SPECS=1; shift ;;
+    -h|--help) sed -n '2,18p' "$0"; exit 0 ;;
+    *) echo "install-dev: unknown argument '$1'" >&2; exit 2 ;;
+  esac
+done
+
+die() { echo "install-dev: $*" >&2; exit 1; }
+step() { echo; echo "==> $*"; }
+
+# --- 1. build ---------------------------------------------------------------
+
+if [[ $DO_BUILD -eq 1 ]]; then
+  step "building"
+  bash "${REPO_ROOT}/scripts/build.sh"
+fi
+[[ -d "$APP" ]] || die "Figless.app is not built. Run scripts/build.sh."
+
+# --- 2. shell integration file ---------------------------------------------
+
+step "installing the zsh integration"
+mkdir -p "${DATA_DIR}/shell"
+TARGET="${DATA_DIR}/shell/figless.zsh"
+rm -f "$TARGET"
+if [[ $LINK_SHELL -eq 1 ]]; then
+  ln -s "${REPO_ROOT}/shell/figless.zsh" "$TARGET"
+  echo "    linked ${TARGET} -> ${REPO_ROOT}/shell/figless.zsh"
+else
+  cp "${REPO_ROOT}/shell/figless.zsh" "$TARGET"
+  echo "    copied to ${TARGET}"
+fi
+
+# --- 3. the CLI -------------------------------------------------------------
+
+step "linking the figless CLI"
+mkdir -p "$BIN_DIR"
+ln -sf "${APP}/Contents/Helpers/figless" "${BIN_DIR}/figless"
+echo "    ${BIN_DIR}/figless"
+case ":${PATH}:" in
+  *":${BIN_DIR}:"*) ;;
+  *) echo "    note: ${BIN_DIR} is not on your PATH; add it to use \`figless\` directly" ;;
+esac
+
+# --- 4. specs ---------------------------------------------------------------
+
+step "installing completion specs"
+if [[ $REBUILD_SPECS -eq 1 ]]; then
+  bash "${REPO_ROOT}/scripts/update-specs.sh" --latest
+else
+  bash "${REPO_ROOT}/scripts/update-specs.sh" --force
+fi
+
+# --- 5. .zshrc --------------------------------------------------------------
+
+step "updating .zshrc"
+"${APP}/Contents/Helpers/figless" install
+
+# --- 6. start ---------------------------------------------------------------
+
+if [[ $DO_START -eq 1 ]]; then
+  step "starting the app"
+  "${APP}/Contents/Helpers/figless" stop >/dev/null 2>&1 || true
+  open -a "$APP"
+  sleep 1
+fi
+
+echo
+echo "Done. Open a new terminal tab, or run \`exec zsh\`, then type \`git \` and wait a beat."
+echo
+"${APP}/Contents/Helpers/figless" status || true

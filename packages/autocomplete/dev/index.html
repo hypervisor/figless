@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en" dark>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>figless popup harness</title>
+    <style>
+      /* The page around the popup, not the popup itself. Deliberately plain:
+         everything inside #harness-popup is the real component tree with the
+         real stylesheet, so what you see there is what a terminal shows. */
+      html, body {
+        margin: 0;
+        padding: 0;
+        background: #16181a;
+        min-height: 100%;
+      }
+      #harness {
+        padding: 24px;
+        font-family: "SF Mono", Monaco, Menlo, monospace;
+      }
+      #harness-bar {
+        display: flex;
+        align-items: baseline;
+        gap: 8px;
+        margin-bottom: 2px;
+      }
+      #harness-prompt {
+        color: #6ab04c;
+        font-size: 13px;
+      }
+      #harness-input {
+        flex: 1;
+        background: transparent;
+        border: none;
+        outline: none;
+        color: #d8dee9;
+        font: inherit;
+        font-size: 13px;
+        caret-color: #d8dee9;
+      }
+      /* The popup positions itself against the caret in the app; here it just
+         hangs below the prompt line. */
+      #harness-popup {
+        position: relative;
+        min-height: 200px;
+      }
+      #harness-popup #autocompleteWindow {
+        position: relative;
+      }
+      #harness-status {
+        position: fixed;
+        bottom: 0;
+        left: 0;
+        right: 0;
+        padding: 6px 12px;
+        background: #101214;
+        color: #6b7280;
+        font-size: 11px;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/dev/main.tsx"></script>
+  </body>
+</html>

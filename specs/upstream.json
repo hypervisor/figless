@@ -1,0 +1,17 @@
+{
+  "$comment": [
+    "The upstream completion-spec collection figless ships.",
+    "",
+    "Pinned rather than tracked so a build is reproducible and a spec update is",
+    "a deliberate, reviewable change. `scripts/update-specs.sh --rev <ref>`",
+    "moves the pin; `--latest` moves it to upstream main.",
+    "",
+    "specCount is what the last build produced, and is compared against after a",
+    "rebuild so a collapse from 1484 specs to 3 fails loudly instead of quietly",
+    "installing an empty store."
+  ],
+  "repository": "https://github.com/withfig/autocomplete.git",
+  "revision": "aef52acff84c45edde61ae610cc2c964802b9a38",
+  "version": "2.692.3",
+  "specCount": 1484
+}

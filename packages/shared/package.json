@@ -1,0 +1,31 @@
+{
+  "name": "@figless/shared",
+  "version": "0.1.0",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    "./*": "./dist/*.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "tsc",
+    "test": "vitest",
+    "clean": "rm -rf dist"
+  },
+  "dependencies": {
+    "@fig/autocomplete-shared": "^1.1.2"
+  },
+  "devDependencies": {
+    "@figless/tsconfig": "workspace:^",
+    "@figless/types": "workspace:^",
+    "@figless/fuzzysort": "workspace:^",
+    "@withfig/autocomplete-types": "^1.31.0",
+    "typescript": "^5.8.3",
+    "vitest": "^3.0.8"
+  }
+}
