@@ -43,7 +43,9 @@ public final class WebviewController: NSObject {
     private let specStore: SpecStore
     private let assetProvider: AssetProvider
     private let constants: Constants
-    private var isLoaded = false
+    /// Whether the popup UI finished loading. Reported by `figless doctor`:
+    /// a renderer that never loaded produces no suggestions at all.
+    public private(set) var isLoaded = false
     private var pendingOutbound: [Data] = []
 
     private static let ipcHandlerName = "figless"

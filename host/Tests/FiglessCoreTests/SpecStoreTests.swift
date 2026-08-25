@@ -136,6 +136,51 @@ struct SpecStoreTests {
         #expect(names.contains("bigtool"))
     }
 
+    // MARK: - is the store actually usable
+
+    @Test("an index with no spec files is installed but not usable")
+    func indexWithoutSpecsIsNotUsable() throws {
+        // Exactly what a compile that failed for every spec leaves behind: the
+        // index is generated from the source tree, so it lists everything while
+        // nothing was emitted.
+        try writeSpec("index.json", in: bundled,
+                      contents: #"{"completions":["git","npm"],"diffVersionedCompletions":[]}"#)
+        try writeSpec("index.js", in: bundled, contents: "// store entry point")
+        try writeSpec("dynamic/index.js", in: bundled, contents: "// generator runtime")
+
+        #expect(store.isInstalled)
+        #expect(store.installedSpecFileCount() == 0)
+        #expect(store.isUsable == false)
+    }
+
+    @Test("spec files are counted, including nested ones")
+    func countsSpecFiles() throws {
+        try writeSpec("index.json", in: bundled, contents: #"{"completions":[],"diffVersionedCompletions":[]}"#)
+        try writeSpec("index.js", in: bundled, contents: "// store entry point")
+        try writeSpec("dynamic/index.js", in: bundled, contents: "// generator runtime")
+        try writeSpec("git.js", in: bundled, contents: "export default {}")
+        try writeSpec("az/index.js", in: bundled, contents: "export default {}")
+        try writeSpec("gcloud/domains.js", in: bundled, contents: "export default {}")
+        try writeSpec("@scope/tool.js", in: bundled, contents: "export default {}")
+        try writeSpec("index.d.ts", in: bundled, contents: "// types")
+
+        // git, az/index, gcloud/domains, @scope/tool — not the root entry
+        // point, not the generator runtime, not the type declarations.
+        #expect(store.installedSpecFileCount() == 4)
+        #expect(store.isUsable)
+    }
+
+    @Test("a missing store counts nothing rather than failing")
+    func missingStoreCountsZero() throws {
+        let absent = SpecStore(
+            bundledRoot: root.appendingPathComponent("does-not-exist"),
+            localRoot: local
+        )
+        #expect(absent.isInstalled == false)
+        #expect(absent.installedSpecFileCount() == 0)
+        #expect(absent.isUsable == false)
+    }
+
     @Test("the index is cached until invalidated")
     func indexCaching() throws {
         try writeSpec("index.json", in: bundled, contents: #"{"completions":["a"],"diffVersionedCompletions":[]}"#)

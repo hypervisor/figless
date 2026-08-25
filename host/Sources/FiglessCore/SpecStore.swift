@@ -49,6 +49,42 @@ public final class SpecStore {
         FileManager.default.fileExists(atPath: bundledRoot.appendingPathComponent("index.json").path)
     }
 
+    /// Compiled spec files actually present in the installed store.
+    ///
+    /// `index.json` is generated from the upstream source tree, so it lists
+    /// every completion even when the compile emitted no specs at all. A store
+    /// in that state reports a perfectly healthy `specCount` and completes
+    /// nothing, so counting the files is the only way to tell the two apart.
+    ///
+    /// The store's own entry point and the `dynamic/` generator runtime are not
+    /// specs. Everything else is, including nested files like `az/index.js`.
+    public func installedSpecFileCount() -> Int {
+        let fm = FileManager.default
+        guard let enumerator = fm.enumerator(
+            at: bundledRoot,
+            includingPropertiesForKeys: [.isRegularFileKey],
+            options: [.skipsHiddenFiles]
+        ) else { return 0 }
+
+        let dynamicRoot = bundledRoot.appendingPathComponent("dynamic").standardizedFileURL.path
+        var count = 0
+        for case let url as URL in enumerator {
+            guard url.pathExtension == "js" else { continue }
+            let parent = url.deletingLastPathComponent().standardizedFileURL.path
+            if parent == bundledRoot.standardizedFileURL.path,
+               url.lastPathComponent == "index.js" { continue }
+            if parent == dynamicRoot { continue }
+            count += 1
+        }
+        return count
+    }
+
+    /// An index on its own completes nothing, so "installed" is not the same as
+    /// "usable". `figless doctor` reports on this rather than on `isInstalled`.
+    public var isUsable: Bool {
+        isInstalled && installedSpecFileCount() > 0
+    }
+
     public func metadata() -> Metadata? {
         guard let data = try? Data(contentsOf: Paths.specStoreMetaFile) else { return nil }
         let decoder = JSONDecoder()

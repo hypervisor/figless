@@ -594,7 +594,9 @@ public final class AutocompleteService: NSObject {
                 )
             },
             popupVisible: window?.isVisible ?? false,
+            popupRendererLoaded: webview?.isLoaded ?? false,
             specsInstalled: specStore.isInstalled,
+            specFileCount: specStore.installedSpecFileCount(),
             specMetadata: specStore.metadata(),
             focusedTerminal: focusedTerminal?.rawValue
         )
@@ -650,7 +652,10 @@ public final class AutocompleteService: NSObject {
         public var sessionCount: Int
         public var activeSession: Session?
         public var popupVisible: Bool
+        public var popupRendererLoaded: Bool
         public var specsInstalled: Bool
+        /// Spec files on disk, which can be zero while `specsInstalled` is true.
+        public var specFileCount: Int
         public var specMetadata: SpecStore.Metadata?
         public var focusedTerminal: String?
     }

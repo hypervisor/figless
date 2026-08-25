@@ -46,7 +46,9 @@ struct CLI {
         line("app running", running)
         line("shell integration", integration == .installed, detail: describe(integration))
         line("accessibility", accessibilityGranted(), detail: accessibilityDetail())
-        line("specs installed", store.isInstalled, detail: specDetail(store))
+        let specFiles = store.installedSpecFileCount()
+        line("specs installed", store.isInstalled && specFiles > 0,
+             detail: specDetail(store, filesOnDisk: specFiles))
         line("autocomplete enabled", SettingsStore().isEnabled)
 
         if running, let diagnostics = fetchDiagnostics() {
@@ -58,7 +60,7 @@ struct CLI {
             }
         }
 
-        if !running || integration != .installed || !store.isInstalled {
+        if !running || integration != .installed || specFiles == 0 {
             print("\nRun `figless doctor` for details.")
         }
     }
@@ -131,9 +133,23 @@ struct CLI {
 
         // --- specs
         let store = SpecStore()
-        line("spec store", store.isInstalled, detail: specDetail(store))
+        let specFiles = store.isInstalled ? store.installedSpecFileCount() : 0
+        line("spec store", store.isInstalled && specFiles > 0,
+             detail: specDetail(store, filesOnDisk: specFiles))
         if !store.isInstalled {
             problems.append("No specs installed. Run `figless update-specs`.")
+        } else if specFiles == 0 {
+            // index.json is generated from the upstream source tree, so it
+            // lists every completion even when nothing compiled. That store
+            // looks healthy everywhere else and completes nothing at all.
+            problems.append("The spec store has an index but no spec files, so nothing can "
+                            + "complete: the popup comes up empty. Reinstall the bundled "
+                            + "collection with `figless update-specs --force`, or rebuild it "
+                            + "from upstream with `figless update-specs --latest`.")
+        } else if let claimed = store.metadata()?.specCount, specFiles * 2 < claimed {
+            notes.append("The store holds \(specFiles) spec files but its index lists \(claimed) "
+                         + "completions, so most commands will not complete. Rebuild it with "
+                         + "`figless update-specs --latest`.")
         }
         let localSpecs = SpecStore.discoverLocalSpecs(in: Paths.localSpecsDir)
         if !localSpecs.isEmpty {
@@ -169,8 +185,25 @@ struct CLI {
                     print("  active session:   \(session["terminal"] as? String ?? "?") "
                           + "\(session["tty"] as? String ?? "") in \(session["cwd"] as? String ?? "?")")
                 }
-                line("popup renderer", diagnostics["specsInstalled"] as? Bool ?? false,
-                     detail: (diagnostics["popupVisible"] as? Bool ?? false) ? "visible" : "idle")
+                let rendererLoaded = diagnostics["popupRendererLoaded"] as? Bool ?? false
+                let popupVisible = diagnostics["popupVisible"] as? Bool ?? false
+                line("popup renderer", rendererLoaded,
+                     detail: rendererLoaded ? (popupVisible ? "visible" : "idle") : "did not load")
+                if !rendererLoaded {
+                    problems.append("The popup UI did not load, so there is nothing to show even "
+                                    + "when suggestions are found. Run `figless restart`; if it "
+                                    + "persists the app bundle is incomplete, so rebuild it with "
+                                    + "scripts/build.sh.")
+                }
+
+                // The popup is placed against the focused terminal's cursor, so
+                // with no terminal in front there is nowhere for it to go. Worth
+                // saying, because every other check here can still pass.
+                if count > 0, (diagnostics["focusedTerminal"] as? String) == nil {
+                    notes.append("No terminal is focused, so the popup has nowhere to appear right "
+                                 + "now. That is expected when this ran from another app or with "
+                                 + "the screen locked. Check it by typing in your terminal.")
+                }
             }
         } else {
             line("control socket", false, detail: "app not running")
@@ -616,14 +649,22 @@ struct CLI {
             : "the popup cannot be positioned without it — see `figless doctor`"
     }
 
-    static func specDetail(_ store: SpecStore) -> String {
+    static func specDetail(_ store: SpecStore, filesOnDisk: Int? = nil) -> String {
+        guard store.isInstalled else { return "not installed" }
+        let onDisk = filesOnDisk ?? store.installedSpecFileCount()
         guard let metadata = store.metadata() else {
-            return store.isInstalled ? "installed" : "not installed"
+            return "\(onDisk) spec files, no store metadata"
         }
         let formatter = DateFormatter()
         formatter.dateStyle = .medium
         formatter.timeStyle = .short
-        return "\(metadata.specCount) specs, upstream \(metadata.version) "
+        // A completion can be backed by a nested file, so the file count sits a
+        // little above the index count in a healthy store. It is only worth
+        // spelling out when specs are actually missing.
+        let counts = onDisk >= metadata.specCount
+            ? "\(metadata.specCount) specs"
+            : "\(onDisk) of \(metadata.specCount) specs on disk"
+        return "\(counts), upstream \(metadata.version) "
             + "(\(metadata.revision.prefix(8))), installed \(formatter.string(from: metadata.installedAt))"
     }
 
