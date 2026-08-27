@@ -19,6 +19,7 @@ struct CLI {
         case "install": install()
         case "uninstall": uninstall(arguments)
         case "update-specs": updateSpecs(arguments)
+        case "autostart": autostart(arguments)
         case "start": start()
         case "stop": stop()
         case "restart": restart()
@@ -50,6 +51,7 @@ struct CLI {
         line("specs installed", store.isInstalled && specFiles > 0,
              detail: specDetail(store, filesOnDisk: specFiles))
         line("autocomplete enabled", SettingsStore().isEnabled)
+        print("  starts at login:  \(describe(LoginItem.status(app: locateApp())))")
 
         if running, let diagnostics = fetchDiagnostics() {
             let count = diagnostics["sessionCount"] as? Int ?? 0
@@ -216,6 +218,20 @@ struct CLI {
             notes.append("Autocomplete is disabled. Run `figless enable`.")
         }
 
+        // --- autostart
+        //
+        // Optional, so not having it is not a failure: it is reported as a
+        // plain line, and only a stale one is a problem.
+        let autostart = LoginItem.status(app: locateApp())
+        print("  starts at login:  \(describe(autostart))")
+        switch autostart {
+        case .installed, .notInstalled:
+            break
+        case .outdated(let found):
+            problems.append("The login item starts \(found), which is not the app this CLI "
+                            + "belongs to. Run `figless autostart on` to point it here.")
+        }
+
         if !problems.isEmpty {
             print("\nProblems:")
             for problem in problems { print("  • \(problem)") }
@@ -289,8 +305,7 @@ struct CLI {
         if let app = locateApp() {
             candidates.append(app.appendingPathComponent("Contents/Resources/shell/figless.zsh"))
         }
-        var directory = URL(fileURLWithPath: CommandLine.arguments[0])
-            .resolvingSymlinksInPath().deletingLastPathComponent()
+        var directory = Paths.executableFile.deletingLastPathComponent()
         for _ in 0..<6 {
             candidates.append(directory.appendingPathComponent("shell/figless.zsh"))
             directory = directory.deletingLastPathComponent()
@@ -319,6 +334,11 @@ struct CLI {
             exit(1)
         }
 
+        bootout()
+        if (try? LoginItem.uninstall()) == true {
+            print("Removed the login item.")
+        }
+
         if ControlClient.isAppRunning {
             _ = try? ControlClient.send(.quit)
             print("Stopped the app.")
@@ -334,6 +354,107 @@ struct CLI {
                   + "(use `--purge` to remove them).")
         }
         print("Open a new terminal tab to finish.")
+    }
+
+    // MARK: - autostart
+
+    /// `figless autostart [on|off|status]` — the launchd agent that starts the
+    /// app at login.
+    ///
+    /// Writing the plist is only half of it: launchd has to be told about it
+    /// too, or the agent first takes effect one login later, which reads as
+    /// "it did not work".
+    static func autostart(_ arguments: [String]) {
+        let action = arguments.first ?? "status"
+        switch action {
+        case "status", "":
+            print(describe(LoginItem.status(app: locateApp())))
+        case "on", "enable":
+            guard let app = locateApp() else {
+                fputs("figless: could not find Figless.app. Build it with `scripts/build.sh`.\n", stderr)
+                exit(1)
+            }
+            do {
+                let changed = try LoginItem.install(app: app)
+                // Reload either way: the plist can be current while launchd has
+                // never been told about it, e.g. after a --purge.
+                bootout()
+                // Hand the running instance over to launchd rather than leaving
+                // it beside the agent, where the second copy loses the race for
+                // the socket and exits.
+                stop(quiet: true)
+                guard bootstrap() else {
+                    fputs("figless: wrote \(LoginItem.plistFile.path) but launchctl would not "
+                          + "load it. It will still take effect at your next login.\n", stderr)
+                    exit(1)
+                }
+                // launchd returns before the app has bound its sockets, and a
+                // `figless status` straight after this should not say it is
+                // down.
+                if !waitUntil({ ControlClient.isAppRunning }) {
+                    fputs("figless: the login item is installed but the app did not come up. "
+                          + "Try `figless doctor`.\n", stderr)
+                    exit(1)
+                }
+                print(changed
+                      ? "figless will start at login, from \(app.path)."
+                      : "figless already starts at login, from \(app.path).")
+                if app.path.contains("/out/Figless.app") {
+                    print("That is a build inside a checkout, so moving or deleting the checkout "
+                          + "stops it working. `make install-app` copies it to ~/Applications.")
+                }
+            } catch {
+                fputs("figless: could not write \(LoginItem.plistFile.path): "
+                      + "\(error.localizedDescription)\n", stderr)
+                exit(1)
+            }
+        case "off", "disable":
+            // bootout stops whatever the agent started, and "do not start it at
+            // login" is not "stop it now", so put it back.
+            let wasRunning = ControlClient.isAppRunning
+            bootout()
+            do {
+                let removed = try LoginItem.uninstall()
+                if wasRunning && !ControlClient.isAppRunning { start(quiet: true) }
+                print(removed
+                      ? "figless will no longer start at login."
+                      : "figless was not set to start at login.")
+            } catch {
+                fputs("figless: could not remove \(LoginItem.plistFile.path): "
+                      + "\(error.localizedDescription)\n", stderr)
+                exit(1)
+            }
+        default:
+            fputs("figless: unknown argument '\(action)'. Use `figless autostart on|off|status`.\n",
+                  stderr)
+            exit(2)
+        }
+    }
+
+    static var guiDomain: String { "gui/\(getuid())" }
+
+    @discardableResult
+    static func launchctl(_ arguments: [String]) -> Int32 {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/bin/launchctl")
+        process.arguments = arguments
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        guard (try? process.run()) != nil else { return -1 }
+        process.waitUntilExit()
+        return process.terminationStatus
+    }
+
+    /// Unload the agent, leaving a running app alone.
+    ///
+    /// `bootout` kills what the agent started, so this deliberately runs before
+    /// the app would be started again, never as a way to stop figless.
+    static func bootout() {
+        launchctl(["bootout", "\(guiDomain)/\(LoginItem.label)"])
+    }
+
+    static func bootstrap() -> Bool {
+        launchctl(["bootstrap", guiDomain, LoginItem.plistFile.path]) == 0
     }
 
     // MARK: - specs
@@ -676,6 +797,14 @@ struct CLI {
         }
     }
 
+    static func describe(_ status: LoginItem.Status) -> String {
+        switch status {
+        case .installed: return "yes, via \(LoginItem.plistFile.path)"
+        case .notInstalled: return "no (`figless autostart on`)"
+        case .outdated(let found): return "yes, but it starts \(found)"
+        }
+    }
+
     static func detectTerminal() -> String? {
         let env = ProcessInfo.processInfo.environment
         if env["ITERM_SESSION_ID"] != nil { return "iTerm2" }
@@ -689,8 +818,7 @@ struct CLI {
             Paths.home.appendingPathComponent("Applications/Figless.app"),
         ]
         // A checkout's build output, so `figless start` works during development.
-        var directory = URL(fileURLWithPath: CommandLine.arguments[0])
-            .resolvingSymlinksInPath().deletingLastPathComponent()
+        var directory = Paths.executableFile.deletingLastPathComponent()
         for _ in 0..<6 {
             candidates.append(directory.appendingPathComponent("out/Figless.app"))
             directory = directory.deletingLastPathComponent()
@@ -706,8 +834,7 @@ struct CLI {
         if let app = locateApp() {
             candidates.append(app.appendingPathComponent("Contents/Resources/scripts/\(name)"))
         }
-        var directory = URL(fileURLWithPath: CommandLine.arguments[0])
-            .resolvingSymlinksInPath().deletingLastPathComponent()
+        var directory = Paths.executableFile.deletingLastPathComponent()
         for _ in 0..<6 {
             candidates.append(directory.appendingPathComponent("scripts/\(name)"))
             directory = directory.deletingLastPathComponent()
@@ -735,6 +862,7 @@ struct CLI {
           doctor                 full diagnostic, with what to do about each problem
           enable | disable       turn autocomplete on or off
           start | stop | restart control the background app
+          autostart [on|off]     start figless at login, or stop doing that
           install                add the shell integration to .zshrc
           uninstall [--purge]    remove it again (--purge also deletes config and data)
           update-specs [--rev R] install or refresh the completion spec collection

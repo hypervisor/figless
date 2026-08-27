@@ -12,7 +12,12 @@
 #   5. add the block to .zshrc
 #   6. start the app
 #
+# With --to-applications the built bundle is copied to ~/Applications first and
+# everything else points there, so the checkout is only needed to build. Add
+# --autostart to also start figless at login.
+#
 # usage: install-dev.sh [--no-build] [--no-start] [--link] [--rebuild-specs]
+#                       [--to-applications] [--autostart]
 
 set -euo pipefail
 
@@ -24,6 +29,8 @@ DO_BUILD=1
 DO_START=1
 LINK_SHELL=0
 REBUILD_SPECS=0
+INSTALL_DIR=""
+AUTOSTART=0
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -33,6 +40,10 @@ while [[ $# -gt 0 ]]; do
     # shell/figless.zsh takes effect in the next new shell.
     --link) LINK_SHELL=1; shift ;;
     --rebuild-specs) REBUILD_SPECS=1; shift ;;
+    # Copy the bundle out of the checkout, so nothing at runtime depends on it.
+    --to-applications) INSTALL_DIR="${HOME}/Applications"; shift ;;
+    --install-dir) INSTALL_DIR="${2:?--install-dir needs a directory}"; shift 2 ;;
+    --autostart) AUTOSTART=1; shift ;;
     -h|--help) sed -n '2,18p' "$0"; exit 0 ;;
     *) echo "install-dev: unknown argument '$1'" >&2; exit 2 ;;
   esac
@@ -48,6 +59,28 @@ if [[ $DO_BUILD -eq 1 ]]; then
   bash "${REPO_ROOT}/scripts/build.sh"
 fi
 [[ -d "$APP" ]] || die "Figless.app is not built. Run scripts/build.sh."
+
+# --- 1b. copy the bundle out of the checkout --------------------------------
+#
+# ditto rather than cp -R: it preserves the code signature, and an app whose
+# signature was mangled in transit loses its Accessibility grant.
+
+if [[ -n "$INSTALL_DIR" ]]; then
+  step "installing the app into ${INSTALL_DIR}"
+  DEST="${INSTALL_DIR}/Figless.app"
+  if [[ "$(cd "$(dirname "$DEST")" 2>/dev/null && pwd)/Figless.app" != "$APP" ]]; then
+    # The running copy is the one being replaced often enough to be worth
+    # handling: a live binary cannot be overwritten in place.
+    if [[ -x "${DEST}/Contents/Helpers/figless" ]]; then
+      "${DEST}/Contents/Helpers/figless" stop >/dev/null 2>&1 || true
+    fi
+    mkdir -p "$INSTALL_DIR"
+    rm -rf "$DEST"
+    ditto "$APP" "$DEST"
+    APP="$DEST"
+    echo "    ${DEST}"
+  fi
+fi
 
 # --- 2. shell integration file ---------------------------------------------
 
@@ -89,9 +122,17 @@ fi
 step "updating .zshrc"
 "${APP}/Contents/Helpers/figless" install
 
+# --- 5b. start at login -----------------------------------------------------
+
+if [[ $AUTOSTART -eq 1 ]]; then
+  step "setting figless to start at login"
+  "${APP}/Contents/Helpers/figless" autostart on
+fi
+
 # --- 6. start ---------------------------------------------------------------
 
-if [[ $DO_START -eq 1 ]]; then
+# `figless autostart on` has already started it, through launchd.
+if [[ $DO_START -eq 1 && $AUTOSTART -eq 0 ]]; then
   step "starting the app"
   "${APP}/Contents/Helpers/figless" stop >/dev/null 2>&1 || true
   open -a "$APP"
@@ -99,6 +140,12 @@ if [[ $DO_START -eq 1 ]]; then
 fi
 
 echo
+if [[ -n "$INSTALL_DIR" ]]; then
+  cat <<EOF
+The app now lives at ${APP}, so the checkout is only needed to build it. macOS
+may ask for Accessibility again, because the app moved.
+EOF
+fi
 echo "Done. Open a new terminal tab, or run \`exec zsh\`, then type \`git \` and wait a beat."
 echo
 "${APP}/Contents/Helpers/figless" status || true

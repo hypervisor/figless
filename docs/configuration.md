@@ -63,6 +63,35 @@ revision lives in [`specs/upstream.json`](../specs/upstream.json); rebuilding
 moves the pin, so a spec update is a reviewable change rather than something
 that drifts.
 
+## Starting at login
+
+```bash
+figless autostart on      # or: make autostart
+figless autostart off
+figless autostart status
+```
+
+`on` writes `~/Library/LaunchAgents/com.figless.app.plist` and loads it, so
+figless is running before your first terminal window opens. The agent names the
+app bundle by path — move the app and `figless doctor` will say so — and it has
+no `KeepAlive`, so `figless stop` still means stopped. `off` removes the agent
+and leaves a running figless running.
+
+## Installing outside the checkout
+
+The app bundle is self-contained: the CLI, the specs and the shell integration
+all ship inside it, and everything figless writes goes to `~/.config/figless`
+and `~/.local/share/figless`. `make install` still leaves it in the checkout's
+`out/`, which is what you want while working on it. To depend on the checkout
+only for building:
+
+```bash
+make install-app          # copies the bundle to ~/Applications, links the CLI there
+```
+
+Re-run it after a pull, the same as `make install`. macOS may ask for
+Accessibility again the first time, because the app changed location.
+
 ## Turning it off
 
 `figless disable` stops the popup without uninstalling anything, and

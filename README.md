@@ -24,6 +24,11 @@ Accessibility entry: remove Figless from System Settings → Privacy & Security 
 Accessibility with the minus button, add `out/Figless.app` back, then
 `figless restart`.
 
+To keep the app somewhere permanent instead of in the checkout, `make
+install-app` copies it to `~/Applications` — the bundle carries the CLI, the
+specs and the shell integration, so nothing at runtime looks at the checkout
+again. `figless autostart on` starts figless at login.
+
 `figless uninstall` (or `make uninstall`) reverses all of it.
 
 ## What you get

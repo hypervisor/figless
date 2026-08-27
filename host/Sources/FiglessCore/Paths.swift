@@ -21,6 +21,27 @@ public enum Paths {
         return URL(fileURLWithPath: NSHomeDirectory(), isDirectory: true)
     }
 
+    /// The running executable, with every symlink resolved.
+    ///
+    /// Not `CommandLine.arguments[0]`: zsh passes the bare command name for
+    /// anything found on `PATH`, so that resolves against the current directory
+    /// and the CLI could only find its own app bundle while the shell happened
+    /// to sit inside the checkout. `_NSGetExecutablePath` asks the kernel.
+    public static var executableFile: URL {
+        var size = UInt32(PATH_MAX)
+        var buffer = [CChar](repeating: 0, count: Int(size))
+        guard _NSGetExecutablePath(&buffer, &size) == 0 else {
+            return URL(fileURLWithPath: CommandLine.arguments[0]).resolvingSymlinksInPath()
+        }
+        // ~/.local/bin/figless is a symlink into the bundle, and every path the
+        // callers derive from this is relative to the real one.
+        var resolved = [CChar](repeating: 0, count: Int(PATH_MAX))
+        if realpath(buffer, &resolved) != nil {
+            return URL(fileURLWithPath: String(cString: resolved))
+        }
+        return URL(fileURLWithPath: String(cString: buffer)).resolvingSymlinksInPath()
+    }
+
     /// Expand a leading `~` against the same home directory.
     public static func expandingTilde(_ path: String) -> String {
         guard path == "~" || path.hasPrefix("~/") else { return path }

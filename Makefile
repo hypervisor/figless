@@ -19,7 +19,7 @@ define require_cli
 test -x $(CLI) || { echo "figless is not built. Run: make build" >&2; exit 1; }
 endef
 
-.PHONY: help install update build host specs cert test test-shell test-visual \
+.PHONY: help install install-app autostart build host specs cert update test test-shell test-visual \
         test-all harness preview doctor status restart uninstall clean distclean
 
 help:
@@ -33,6 +33,15 @@ help:
 
 install: cert ## build and install everything; also how you update after a pull
 	bash scripts/install-dev.sh
+
+# The bundle is self-contained — CLI, specs, shell integration — so once it is
+# out of out/ nothing at runtime looks at the checkout again.
+install-app: cert ## install into ~/Applications, so the checkout is build-only
+	bash scripts/install-dev.sh --to-applications
+
+autostart: ## start figless at login (`figless autostart off` undoes it)
+	@$(require_cli)
+	@$(CLI) autostart on
 
 # install-dev.sh rebuilds, re-links and restarts, and leaves .zshrc alone when
 # the block is already there. There is nothing for a separate update path to do.
