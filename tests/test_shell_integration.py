@@ -394,6 +394,33 @@ def test_the_shell_survives_the_host_disappearing(host, socket_path):
         assert "second" in shell.clean_output
 
 
+def test_disconnecting_does_not_swallow_the_shells_stderr(host, socket_path):
+    """Closing the socket fd must not leave fd 2 pointing at /dev/null.
+
+    Redirections attached to `exec` are permanent, so an
+    `exec {fd}>&- 2>/dev/null` in the disconnect path silently rewires the
+    shell's stderr for the rest of the session — every later error message,
+    and any program that draws its UI on stderr, disappears.
+    """
+    with ZshSession(INTEGRATION, socket_path) as shell:
+        host.wait_for(lambda: bool(host.sessions), what="the shell to connect")
+        shell.type("git")
+        host.wait_for_buffer("git")
+
+        host.stop()
+
+        # The first command after the host dies makes precmd's send fail,
+        # which runs the disconnect path under test.
+        shell.press("ctrl-u")
+        assert shell.run("echo poke-disconnect") == "poke-disconnect"
+
+        assert shell.run("print -u2 stderr-alive") == "stderr-alive"
+
+        # And fd 2 must still be the terminal, not a file or /dev/null.
+        fd2 = shell.run("zsh -c 'ls -l /dev/fd/2' | tr -s ' '")
+        assert "/dev/null" not in fd2
+
+
 def test_the_shell_works_with_no_host_at_all(data_dir):
     missing = os.path.join(data_dir, "figless", "nothing-here.sock")
     with ZshSession(INTEGRATION, missing) as shell:

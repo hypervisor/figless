@@ -94,7 +94,11 @@ _figless_json_escape() {
 _figless_disconnect() {
   if (( _figless_fd > 0 )); then
     zle -F $_figless_fd 2>/dev/null
-    exec {_figless_fd}>&- 2>/dev/null
+    # Redirections attached to `exec` itself are permanent — a bare
+    # `exec {fd}>&- 2>/dev/null` leaves the shell's stderr pointing at
+    # /dev/null forever. The brace group scopes the silencing to this one
+    # command while the fd close still sticks.
+    { exec {_figless_fd}>&- } 2>/dev/null
   fi
   _figless_fd=0
   _figless_visible=0
