@@ -234,8 +234,11 @@ public final class AutocompleteService: NSObject {
             // is in the path between the user pressing a key and zsh deciding
             // what to do, and a thread hop here would be felt as input lag.
             let consumed = shouldConsume(key: key.key, connection: connection)
+            let expectEdit = consumed
+                && Keybindings.action(for: key.key, settings: settings)
+                    .map(Keybindings.actionProducesEdit) == true
             connection.send(line: HostMessage.keyVerdict(
-                .init(serial: key.serial, consumed: consumed)
+                .init(serial: key.serial, consumed: consumed, expectEdit: expectEdit)
             ).shellLine())
             if consumed {
                 DispatchQueue.main.async { [weak self] in

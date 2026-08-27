@@ -37,7 +37,7 @@ zmodload zsh/datetime 2>/dev/null || return 0
 zmodload zsh/terminfo 2>/dev/null
 
 typeset -g _figless_loaded=1
-typeset -g _figless_version="2"
+typeset -g _figless_version="3"
 typeset -g _figless_sock="${XDG_DATA_HOME:-$HOME/.local/share}/figless/shell.sock"
 typeset -gi _figless_fd=0
 typeset -gi _figless_serial=0
@@ -45,6 +45,9 @@ typeset -gi _figless_serial=0
 # not be applied to a later one.
 typeset -gi _figless_generation=0
 typeset -gi _figless_key_serial=0
+# Bumped every time an edit is applied to the buffer, so a widget waiting for
+# the edit a consumed key produces can tell that it has landed.
+typeset -gi _figless_apply_serial=0
 typeset -g _figless_session=""
 typeset -g _figless_last=""
 typeset -g _figless_rx=""
@@ -291,6 +294,7 @@ _figless_apply() {
   local -i del=$1 left=$3 exec=$4
   local ins=$2
 
+  (( _figless_apply_serial++ ))
   (( del > CURSOR )) && del=$CURSOR
   if (( del > 0 )); then
     LBUFFER=${LBUFFER[1,-$((del + 1))]}
@@ -411,7 +415,16 @@ _figless_ask() {
   # $_figless_rx, where nothing looks at it again until the socket happens to
   # become readable. That is the "press Enter, nothing inserts, type another
   # character and it suddenly appears" bug.
-  local -i verdict=1 decided=0
+  #
+  # A verdict carrying `expectEdit` says the consumed key's action replies
+  # with an edit, so the wait is extended until that edit is applied. The
+  # point is `zle .accept-line`: called from the `zle -F` watcher it only
+  # takes effect at the *next* keystroke, so an edit that executes — Enter on
+  # the `↪` auto-execute row — has to be applied here, inside the widget the
+  # keypress invoked. The extension is bounded because the edit may
+  # legitimately never come: a common-prefix insertion can end in a shake.
+  local -i verdict=1 decided=0 want_edit=0
+  local -i applies_before=$_figless_apply_serial
   local -F deadline=$(( EPOCHREALTIME + 0.15 ))
   while (( EPOCHREALTIME < deadline )); do
     while _figless_take_line; do
@@ -419,13 +432,22 @@ _figless_ask() {
       if (( ! decided )) && [[ $REPLY == *'"t":"key"'*"\"serial\":$serial"* ]]; then
         decided=1
         [[ $REPLY == *'"consumed":true'* ]] && verdict=0
+        if (( verdict == 0 )) && [[ $REPLY == *'"expectEdit":true'* ]]; then
+          want_edit=1
+          deadline=$(( EPOCHREALTIME + 0.3 ))
+        fi
         continue
       fi
       _figless_handle "$REPLY"
     done
-    (( decided )) && return $verdict
+    if (( decided && (! want_edit || _figless_apply_serial != applies_before) )); then
+      return $verdict
+    fi
     _figless_drain $_figless_fd 0.02 || { _figless_disconnect; return 1 }
   done
+  # The edit never arrived. The key was still consumed: falling through to
+  # the original widget now would run it twice.
+  (( decided )) && return $verdict
   return 1
 }
 

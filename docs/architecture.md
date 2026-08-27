@@ -142,6 +142,14 @@ one write and one read on a unix socket, no thread hop, no rendering in the
 loop. Only after answering does it forward the keypress to the popup, and any
 resulting edit comes back asynchronously through a `zle -F -w` watcher.
 
+One class of edit cannot be left to the watcher: one that executes. ZLE only
+honours `zle .accept-line` from a widget a keypress invoked; called from a
+`zle -F` handler it sits unnoticed until the next keystroke, which would turn
+Enter on the `↪` auto-execute row into "press Enter twice". So when the
+consumed key's action is one that replies with an edit — the insert family and
+`execute` — the verdict carries `"expectEdit":true`, and the shell keeps the
+key's widget alive (bounded, 300ms) until the edit lands and is applied there.
+
 If the app is wedged, the shell gives up after 150ms and runs the original
 widget. A shell that stops responding to Enter is worse than a popup that
 misses a keystroke.

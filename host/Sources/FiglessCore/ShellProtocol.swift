@@ -124,10 +124,18 @@ public enum HostMessage: Equatable {
         public var serial: Int
         /// `true` when the popup owned the key and zsh must not run its widget.
         public var consumed: Bool
+        /// `true` when the consumed key's action makes the popup send an
+        /// `apply` back. The shell then keeps the key's widget alive until
+        /// that edit arrives: `zle .accept-line` only takes effect inside a
+        /// widget invoked by a keypress, so an edit that executes must not be
+        /// left to the `zle -F` watcher, where the accept would sit unnoticed
+        /// until the next keystroke.
+        public var expectEdit: Bool
 
-        public init(serial: Int, consumed: Bool) {
+        public init(serial: Int, consumed: Bool, expectEdit: Bool = false) {
             self.serial = serial
             self.consumed = consumed
+            self.expectEdit = expectEdit
         }
     }
 
@@ -266,7 +274,7 @@ extension ShellMessage: Codable {
 
 extension HostMessage: Codable {
     private enum CodingKeys: String, CodingKey {
-        case t, serial, consumed, del, ins, left, exec, on, gen
+        case t, serial, consumed, expectEdit, del, ins, left, exec, on, gen
     }
 
     public init(from decoder: Decoder) throws {
@@ -275,7 +283,8 @@ extension HostMessage: Codable {
         case "key":
             self = .keyVerdict(.init(
                 serial: try c.decodeIfPresent(Int.self, forKey: .serial) ?? 0,
-                consumed: try c.decodeIfPresent(Bool.self, forKey: .consumed) ?? false
+                consumed: try c.decodeIfPresent(Bool.self, forKey: .consumed) ?? false,
+                expectEdit: try c.decodeIfPresent(Bool.self, forKey: .expectEdit) ?? false
             ))
         case "apply":
             self = .apply(.init(
@@ -302,6 +311,7 @@ extension HostMessage: Codable {
             try c.encode("key", forKey: .t)
             try c.encode(v.serial, forKey: .serial)
             try c.encode(v.consumed, forKey: .consumed)
+            if v.expectEdit { try c.encode(true, forKey: .expectEdit) }
         case .apply(let a):
             try c.encode("apply", forKey: .t)
             try c.encode(a.deleteBefore, forKey: .del)
@@ -328,7 +338,10 @@ extension HostMessage: Codable {
     public func shellLine() -> String {
         switch self {
         case .keyVerdict(let v):
-            return #"{"t":"key","serial":\#(v.serial),"consumed":\#(v.consumed)}"#
+            // `expectEdit` only appears when true, so a host that never sets
+            // it emits lines byte-identical to the previous protocol.
+            let edit = v.expectEdit ? #","expectEdit":true"# : ""
+            return #"{"t":"key","serial":\#(v.serial),"consumed":\#(v.consumed)\#(edit)}"#
         case .visible(let on):
             return #"{"t":"visible","on":\#(on)}"#
         case .mute(let on):

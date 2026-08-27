@@ -72,8 +72,13 @@ class MockHost:
         self._lock = threading.Lock()
 
         # Answer for a `key` message. Return True to tell the shell the popup
-        # consumed the key. Tests replace this.
-        self.consume_keys: Callable[[dict[str, Any]], bool] = lambda _key: False
+        # consumed the key, or a dict such as {"consumed": True,
+        # "expectEdit": True} to also promise that an `apply` will follow,
+        # which makes the shell wait for it inside the key's widget. Tests
+        # replace this.
+        self.consume_keys: Callable[[dict[str, Any]], bool | dict[str, Any]] = (
+            lambda _key: False
+        )
 
     def __enter__(self) -> "MockHost":
         self.start()
@@ -148,8 +153,18 @@ class MockHost:
                 session.keys.append(message)
 
         if kind == "key":
-            consumed = self.consume_keys(message)
-            session.send({"t": "key", "serial": message.get("serial", 0), "consumed": consumed})
+            answer = self.consume_keys(message)
+            if not isinstance(answer, dict):
+                answer = {"consumed": bool(answer)}
+            verdict: dict[str, Any] = {
+                "t": "key",
+                "serial": message.get("serial", 0),
+                "consumed": bool(answer.get("consumed")),
+            }
+            # Like the real host, only present when true.
+            if answer.get("expectEdit"):
+                verdict["expectEdit"] = True
+            session.send(verdict)
 
     def stop(self) -> None:
         self._stop.set()

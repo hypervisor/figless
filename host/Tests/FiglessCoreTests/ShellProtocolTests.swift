@@ -64,6 +64,17 @@ struct ShellProtocolTests {
                 == #"{"t":"key","serial":12,"consumed":true}"#)
     }
 
+    /// The shell extends its wait for the resulting edit only when the verdict
+    /// says one is coming, and it matches the flag with a glob, so both the
+    /// presence-when-true and the absence-when-false matter.
+    @Test("key verdict carries expectEdit only when true")
+    func keyVerdictExpectEdit() {
+        #expect(HostMessage.keyVerdict(.init(serial: 3, consumed: true, expectEdit: true)).shellLine()
+                == #"{"t":"key","serial":3,"consumed":true,"expectEdit":true}"#)
+        #expect(!HostMessage.keyVerdict(.init(serial: 4, consumed: true, expectEdit: false)).shellLine()
+                .contains("expectEdit"))
+    }
+
     @Test("visible has the exact shape the shell matches")
     func visibleLine() {
         #expect(HostMessage.visible(true).shellLine() == #"{"t":"visible","on":true}"#)

@@ -58,7 +58,7 @@ def test_shell_connects_and_identifies_itself(shell, host):
     assert hello["pid"] > 0
     assert hello["shell"].endswith("zsh")
     assert hello["shellVersion"]
-    assert hello["integration"] == "2"
+    assert hello["integration"] == "3"
     assert hello["cwd"]
 
 
@@ -283,16 +283,78 @@ def test_host_insertion_handles_special_characters(shell, host):
 
 
 def test_host_insertion_can_execute(shell, host):
-    host.consume_keys = lambda _key: True
-    shell.type("ech")
-    host.wait_for_buffer("ech")
+    host.consume_keys = lambda _key: {"consumed": True, "expectEdit": True}
+    # The assertion below looks for `42`: the buffer text is echoed by the
+    # pty, so proving execution needs output that appears nowhere in it.
+    shell.type("echo $((6*7")
+    host.wait_for_buffer("echo $((6*7")
     shell.press("enter")
     host.wait_for(lambda: bool(host.session.keys), what="the enter key")
 
     marker = len(shell.output)
-    host.session.apply(delete=3, insert="echo executed-by-host", execute=True)
+    host.session.apply(delete=0, insert="))", execute=True)
+    shell.wait_for_output("42", start=marker)
+
+
+@pytest.mark.parametrize("delay", [0.0, 0.01, 0.05, 0.2])
+def test_a_promised_execute_runs_without_further_input(host, socket_path, delay):
+    """
+    Enter on the `↪` auto-execute row makes the popup send an edit whose only
+    content is "run it". That edit arrives after the key verdict, and
+    `zle .accept-line` from the fd watcher only takes effect at the *next*
+    keystroke — the "press Enter twice to run the command" bug. The verdict's
+    `expectEdit` makes the shell wait for the edit inside the key's own
+    widget, where the accept works.
+    """
+    import threading
+
+    def on_key(_key):
+        def later():
+            time.sleep(delay)
+            host.session.apply(delete=0, insert="))", execute=True)
+        threading.Thread(target=later, daemon=True).start()
+        return {"consumed": True, "expectEdit": True}
+
+    host.consume_keys = on_key
+    with ZshSession(INTEGRATION, socket_path) as shell:
+        host.wait_for(lambda: bool(host.sessions), what="the shell to connect")
+        # `42` proves execution: the buffer text is echoed by the pty, so the
+        # assertion must be on output that appears nowhere in the buffer.
+        shell.type("echo $((6*7")
+        host.wait_for_buffer("echo $((6*7")
+
+        marker = len(shell.output)
+        shell.press("enter")
+        # No further input: the command has to run on its own.
+        shell.wait_for_output("42", start=marker)
+
+
+def test_a_promised_edit_that_never_arrives_does_not_hang_or_fall_through(shell, host):
+    """
+    A common-prefix action can end in a shake instead of an edit. The wait for
+    the promised edit is bounded, and the key stays consumed: falling through
+    to the original widget after the popup already owned the key would run it
+    twice.
+    """
+    host.consume_keys = lambda _key: {"consumed": True, "expectEdit": True}
+    shell.type("echo $((6*7))")
+    host.wait_for_buffer("echo $((6*7))")
+
+    marker = len(shell.output)
+    started = time.monotonic()
+    shell.press("enter")
     shell.drain(timeout=1.0)
-    assert "executed-by-host" in shell.output[marker:]
+    assert time.monotonic() - started < 3, "the shell must not hang on a missing edit"
+
+    # Consumed means consumed: the command must not have run. `42` can only
+    # come from execution — it appears nowhere in the echoed buffer.
+    assert "42" not in shell.output[marker:]
+
+    # The same Enter falls through and runs the line once the popup no longer
+    # claims it.
+    host.consume_keys = lambda _key: False
+    shell.press("enter")
+    shell.wait_for_output("42", start=marker)
 
 
 @pytest.mark.parametrize("delay", [0.0, 0.01, 0.05, 0.2])

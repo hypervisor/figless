@@ -24,6 +24,21 @@ public struct Keybindings {
         "selectSuggestion10",
     ]
 
+    /// Actions the popup answers with an `apply` message — everything in the
+    /// insert family, plus `execute`, which inserts a bare newline.
+    ///
+    /// The verdict for these carries `expectEdit`, telling the shell to keep
+    /// the key's widget alive until the edit lands: an edit that executes only
+    /// works from a widget invoked by a keypress, not from the fd watcher.
+    /// The two common-prefix variants can end in a shake or a navigation
+    /// instead of an insertion; the shell's wait is bounded, so the cost of
+    /// listing them is a short pause in that case, while leaving them out
+    /// would strand their auto-execute edits (a Tab on a single `↪` row).
+    static let producesEdit: Set<String> = [
+        "insertSelected", "insertCommonPrefix", "insertCommonPrefixOrNavigateDown",
+        "insertCommonPrefixOrInsertSelected", "insertSelectedAndExecute", "execute",
+    ]
+
     public static let defaults: [String: String] = [
         "enter": "insertSelected",
         // Fig bound Tab to `insertCommonPrefix`, which shakes the popup when
@@ -68,6 +83,10 @@ public struct Keybindings {
 
     public static func actionRequiresVisiblePopup(_ action: String) -> Bool {
         requiresVisible.contains(action)
+    }
+
+    public static func actionProducesEdit(_ action: String) -> Bool {
+        producesEdit.contains(action)
     }
 
     /// Apple virtual key codes for the keys the shell can report, so the popup

@@ -125,7 +125,7 @@ def test_a_real_shell_connects_and_is_reported(shell):
     info = diagnostics()
     assert info["sessionCount"] >= 1
     assert info["activeSession"] is not None
-    assert info["activeSession"]["integrationVersion"] == "2"
+    assert info["activeSession"]["integrationVersion"] == "3"
 
 
 def test_the_app_tracks_the_working_directory(shell):

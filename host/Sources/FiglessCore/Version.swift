@@ -7,5 +7,5 @@ public enum FiglessVersion {
     /// cares about. `figless doctor` compares this against what a connected
     /// shell reported so a stale `.zshrc` shows up as a diagnostic rather than
     /// as mysteriously broken completion.
-    public static let shellIntegration = "2"
+    public static let shellIntegration = "3"
 }

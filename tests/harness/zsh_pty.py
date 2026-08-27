@@ -163,6 +163,17 @@ SAVEHIST=100
     def clean_output(self) -> str:
         return ANSI.sub("", self.output)
 
+    def wait_for_output(self, text: str, start: int = 0, timeout: float = 3.0) -> None:
+        """Wait until `text` appears in the output written after `start`."""
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            if text in self.output[start:]:
+                return
+            self.drain(timeout=0.1)
+        raise AssertionError(
+            f"{text!r} never appeared. Output:\n{self.output[start:][-2000:]!r}"
+        )
+
     def wait_for_prompt(self, timeout: float = 10.0) -> None:
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
