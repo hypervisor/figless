@@ -284,6 +284,15 @@ public final class AutocompleteService: NSObject {
             dispatcher.cancelActiveRuns()
             hidePopup()
 
+        case .paste:
+            guard sessions.session(forConnection: connection.id) != nil else { return }
+            // Whatever is on screen was computed for the line as it was before
+            // the paste, and the pasted line may not be reported until the
+            // next key is typed. The popup comes down now, and is told so that
+            // it stays down until the line next changes by typing.
+            hidePopup()
+            notifications.postEvent(name: "paste", payload: "{}")
+
         case .bye:
             sessions.remove(connectionID: connection.id)
             if sessions.active == nil { hidePopup() }

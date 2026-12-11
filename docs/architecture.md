@@ -154,6 +154,27 @@ If the app is wedged, the shell gives up after 150ms and runs the original
 widget. A shell that stops responding to Enter is worse than a popup that
 misses a keystroke.
 
+### Why a paste is announced before it happens
+
+The shell reports the line from zsh's `line-pre-redraw` hook, which runs when a
+widget returns. A paste widget does not have to return when the paste is done.
+`bracketed-paste-magic`, which oh-my-zsh installs, inserts the text, redraws
+the line itself and then waits for the next key, so that the pasted text stays
+highlighted until then. zsh runs no hook during that wait. The app would keep
+showing suggestions for the line as it was before the paste, and would answer
+the next key from them.
+
+So the widget bound to the terminal's paste sequence is wrapped as well, and
+its wrapper sends `{"t":"paste"}` before it runs the original. The app hides
+the popup and passes the event on to it, and the popup stays hidden until the
+line next changes by typing. The pasted line is reported as usual once the
+widget returns.
+
+The popup also ignores keys that act on the suggestion list while it is hidden.
+A hidden popup keeps its last list, and the app's answer to a key can be a few
+milliseconds older than the popup's state. Without that check, Enter could
+apply a suggestion that is not on screen.
+
 ### Why Escape is only bound while the popup is up
 
 In emacs mode `\e` is a prefix: binding it permanently makes every `Alt-<key>`

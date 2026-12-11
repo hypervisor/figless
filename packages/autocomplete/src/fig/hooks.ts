@@ -135,6 +135,17 @@ export const useFigAutocomplete = (
   );
 };
 
+export const useFigPaste = (onPaste: () => void) => {
+  useFigSubscriptionEffect(
+    () =>
+      Event.subscribe("paste", () => {
+        onPaste();
+        return { unsubscribe: false };
+      }),
+    [onPaste],
+  );
+};
+
 export const useFigClearCache = () => {
   useFigSubscriptionEffect(() =>
     Event.subscribe("clear-cache", () => {

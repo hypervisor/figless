@@ -24,6 +24,9 @@ class Session:
     prompts: list[dict[str, Any]] = field(default_factory=list)
     keys: list[dict[str, Any]] = field(default_factory=list)
     preexecs: int = 0
+    pastes: int = 0
+    # Every message, in the order it arrived, for tests about ordering.
+    received: list[dict[str, Any]] = field(default_factory=list)
 
     def send(self, message: dict[str, Any]) -> None:
         self.conn.sendall((json.dumps(message, separators=(",", ":")) + "\n").encode())
@@ -141,6 +144,7 @@ class MockHost:
 
         kind = message.get("t")
         with self._lock:
+            session.received.append(message)
             if kind == "hello":
                 session.hello = message
             elif kind == "edit":
@@ -151,6 +155,8 @@ class MockHost:
                 session.preexecs += 1
             elif kind == "key":
                 session.keys.append(message)
+            elif kind == "paste":
+                session.pastes += 1
 
         if kind == "key":
             answer = self.consume_keys(message)

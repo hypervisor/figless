@@ -70,6 +70,7 @@ function Chrome() {
           autoFocus
           onChange={(event) => setBuffer(event.target.value)}
           onKeyDown={onKeyDown}
+          onPaste={() => harness.paste()}
         />
       </div>
       <div id="harness-popup">

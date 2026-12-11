@@ -31,6 +31,7 @@ type AutocompleteActions = {
   ) => void;
   error: (error: string) => void;
   setVisibleState: (visibleState: Visibility) => void;
+  paste: () => void;
   scroll: (index: number, visibleState: Visibility) => void;
   setFigState: React.Dispatch<React.SetStateAction<FigState>>;
   updateVisibilityPostInsert: (

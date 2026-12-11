@@ -35,6 +35,9 @@ figless doctor        # everything should be [ok]
 - [ ] ← and → move the cursor and the suggestions follow the token the cursor
       is in.
 - [ ] Ctrl-K toggles the description into its own panel beside the list.
+- [ ] Type `git worktree remove `, then paste a path with Cmd-V: the popup
+      disappears at once, the pasted text stays highlighted, and Enter runs
+      the command.
 
 ## And when the popup is not there
 

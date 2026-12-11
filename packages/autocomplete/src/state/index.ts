@@ -407,6 +407,16 @@ export const useAutocompleteStore = createWithEqualityFn<AutocompleteState>(
         setVisibleState: (visibleState: Visibility) =>
           setNamed("setVisibleState", { visibleState }),
 
+        // The pasted buffer can arrive long after the paste: the shell's paste
+        // widget may only return at the next key. The suggestions on screen
+        // are already out of date, so they come down without waiting for it.
+        paste: () =>
+          setNamed("paste", (state) =>
+            state.visibleState === Visibility.VISIBLE
+              ? { visibleState: Visibility.HIDDEN_UNTIL_KEYPRESS }
+              : {},
+          ),
+
         setHistoryModeEnabled: (
           historyModeEnabled: React.SetStateAction<boolean>,
         ) =>

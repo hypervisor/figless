@@ -276,6 +276,37 @@ def test_disabling_via_environment_skips_everything(host, socket_path):
         assert not host.sessions, "figless connected despite FIGLESS_DISABLE"
 
 
+@pytest.mark.parametrize(
+    "rc",
+    ["", "autoload -Uz bracketed-paste-magic\nzle -N bracketed-paste bracketed-paste-magic\n"],
+    ids=["builtin", "bracketed-paste-magic"],
+)
+def test_a_paste_is_drawn_the_same_way(host, socket_path, rc):
+    """
+    zsh highlights pasted text until the next key, and a widget that wraps the
+    paste loses that unless it passes the yank flag on. It must also return the
+    paste widget's own status, or zsh rings the bell.
+    """
+
+    def paste_then_type(shell: ZshSession) -> str:
+        shell.type("echo ")
+        marker = len(shell.output)
+        shell.paste("pasted")
+        shell.drain(timeout=0.4)
+        shell.type("x")
+        shell.drain(timeout=0.4)
+        return shell.output[marker:]
+
+    with ZshSession(INTEGRATION, socket_path, rc_extra=rc, load_integration=False) as plain:
+        expected = paste_then_type(plain)
+    with ZshSession(INTEGRATION, socket_path, rc_extra=rc) as shell:
+        host.wait_for(lambda: bool(host.sessions), what="the shell to connect")
+        actual = paste_then_type(shell)
+
+    assert "\x1b[7m" in expected, "the reference shell should have highlighted the paste"
+    assert actual == expected
+
+
 # --- oh-my-zsh --------------------------------------------------------------
 
 

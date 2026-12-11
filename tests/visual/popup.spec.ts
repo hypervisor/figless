@@ -53,6 +53,13 @@ async function waitForSuggestions(page: Page) {
 
 const popup = (page: Page) => page.locator("#autocompleteWindow");
 
+/** Tell the popup that a paste is starting, as the app does on the shell's word. */
+async function announcePaste(page: Page) {
+  await page.evaluate(() =>
+    (window as unknown as { figlessHarness: { paste(): void } }).figlessHarness.paste(),
+  );
+}
+
 test.beforeEach(async ({ page }) => {
   await page.goto("/");
   await expect(page.locator("#harness-input")).toBeVisible();
@@ -136,4 +143,36 @@ test("Escape dismisses the popup", async ({ page }) => {
   await waitForSuggestions(page);
   await page.locator("#harness-input").press("Escape");
   await expect(page.getByTestId("suggestion-state")).toHaveText("no suggestions");
+});
+
+test("a paste hides the popup until the next keystroke", async ({ page }) => {
+  await typeCommand(page, "git ");
+  await waitForSuggestions(page);
+
+  // The pasted line itself can arrive much later, so the popup must not wait
+  // for it.
+  await announcePaste(page);
+  await expect(page.getByTestId("suggestion-state")).toHaveText("no suggestions");
+
+  await page.locator("#harness-input").pressSequentially("c", { delay: 25 });
+  await waitForSuggestions(page);
+});
+
+test("a key that arrives once the popup has hidden changes nothing", async ({ page }) => {
+  const pasted = "git worktree remove /Users/someone/code/project";
+  const input = page.locator("#harness-input");
+
+  await typeCommand(page, "git worktree remove ");
+  await waitForSuggestions(page);
+
+  // A whole-buffer change hides the popup, which keeps its previous list.
+  await input.fill(pasted);
+  await expect(page.getByTestId("suggestion-state")).toHaveText("no suggestions");
+
+  // The app decides who gets a key from what the popup last told it, so a key
+  // can still be forwarded just after the popup has gone.
+  await input.press("Enter");
+  await page.waitForTimeout(300);
+  await expect(input).toHaveValue(pasted);
+  await expect(page.getByTestId("last-insertion")).toHaveCount(0);
 });

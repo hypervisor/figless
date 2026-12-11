@@ -27,6 +27,7 @@ import {
   useFigAutocomplete,
   useFigSettings,
   useFigClearCache,
+  useFigPaste,
 } from "./fig/hooks";
 
 import { getCommonSuggestionPrefix } from "./suggestions/helpers";
@@ -78,6 +79,7 @@ function App() {
     fuzzySearchEnabled,
     setUserFuzzySearchEnabled,
     setFigState,
+    paste,
   } = useAutocompleteStore();
 
   const [systemTheme] = useSystemTheme();
@@ -203,6 +205,7 @@ function App() {
   useParseArgumentsEffect(setIsLoadingSuggestions);
   useFigSettings(setSettings);
   useFigKeypress(keypressCallback);
+  useFigPaste(paste);
   useFigClearCache();
 
   useEffect(() => {

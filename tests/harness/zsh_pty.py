@@ -138,6 +138,12 @@ SAVEHIST=100
         time.sleep(0.05)
         self.drain()
 
+    def paste(self, text: str) -> None:
+        """Paste the way a terminal does, between the bracketed-paste markers."""
+        self.send("\x1b[200~" + text + "\x1b[201~")
+        time.sleep(0.05)
+        self.drain()
+
     # --- output -------------------------------------------------------------
 
     def drain(self, timeout: float = 0.15) -> str:

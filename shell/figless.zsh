@@ -15,6 +15,8 @@
 #   * a precmd/preexec pair that reports the working directory and aliases
 #   * wrappers around whatever widgets the user has bound to the arrow keys,
 #     Tab and Enter, which ask the app whether the popup wants the key
+#   * a wrapper around the paste widget, which tells the app that a paste is
+#     starting
 #   * a `zle -F` watcher so the app can push a buffer edit back
 #
 # Invariants, each covered by a test in tests/:
@@ -59,6 +61,7 @@ typeset -g _figless_saved_escape=""
 typeset -gi _figless_escape_bound=0
 typeset -gA _figless_orig_widget
 typeset -gA _figless_key_names
+# Wrapped widget -> the function its wrapper calls.
 typeset -gA _figless_wrapped
 
 # ---------------------------------------------------------------- json
@@ -507,12 +510,37 @@ _figless_run_original() {
   return $ret
 }
 
-# Replace $widget with one that consults the app first, remembering how to run
-# whatever was there before. Handles both builtin widgets and widgets defined
-# by the user or another plugin.
+# Runs in place of the widget that the terminal's paste sequence is bound to.
+#
+# The app is told about a paste before it happens, because the widget may not
+# return until the next key is typed. `bracketed-paste-magic`, which oh-my-zsh
+# installs, inserts the text, redraws the line itself and then waits for a key
+# so that the pasted text stays highlighted. zsh runs no hook during that wait,
+# so the app would keep the popup up for the line as it was before the paste,
+# and would judge the next key against those suggestions. The pasted line is
+# reported as usual once the widget returns.
+_figless_paste() {
+  local widget=$1
+  shift
+  (( _figless_muted )) || _figless_send '{"t":"paste"}'
+  _figless_run_original "$widget" "$@"
+  local -i ret=$?
+  # zsh highlights pasted text while the last widget is flagged as a yank, and
+  # a widget that wraps another one has to pass the flag on itself.
+  case $YANK_ACTIVE in
+    1) zle -f yankbefore 2>/dev/null ;;
+    2) zle -f yank 2>/dev/null ;;
+  esac
+  _figless_pump
+  return $ret
+}
+
+# Replace $widget with one that calls $handler, remembering how to run whatever
+# was there before. Handles both builtin widgets and widgets defined by the
+# user or another plugin.
 _figless_wrap() {
   emulate -L zsh
-  local widget=$1
+  local widget=$1 handler=${2:-_figless_dispatch}
   local impl=${widgets[$widget]-}
   [[ -z $impl ]] && return 0
   # Already ours.
@@ -537,7 +565,7 @@ _figless_wrap() {
       ;;
   esac
 
-  eval "_figless_w_${widget}() { _figless_dispatch ${(q)widget} \"\$@\" }"
+  eval "_figless_w_${widget}() { $handler ${(q)widget} \"\$@\" }"
   zle -N "$widget" "_figless_w_${widget}"
 }
 
@@ -657,9 +685,16 @@ _figless_install_hooks() {
   for seq in ${(k)_figless_key_names}; do
     _figless_widget_for_key "$seq" || continue
     [[ -n ${_figless_wrapped[$REPLY]-} ]] && continue
-    _figless_wrapped[$REPLY]=1
+    _figless_wrapped[$REPLY]=_figless_dispatch
     _figless_wrap "$REPLY"
   done
+
+  # The sequence a terminal sends ahead of pasted text. Its widget is wrapped
+  # the same way, but the app is told about a paste rather than asked.
+  if _figless_widget_for_key $'\e[200~' && [[ -z ${_figless_wrapped[$REPLY]-} ]]; then
+    _figless_wrapped[$REPLY]=_figless_paste
+    _figless_wrap "$REPLY" _figless_paste
+  fi
 }
 
 # Re-wrap any widget that something replaced after we wrapped it.
@@ -677,7 +712,7 @@ _figless_rewire() {
       "") unset "_figless_wrapped[$widget]" ;; # the widget went away
       *)
         unset "_figless_orig_widget[$widget]"
-        _figless_wrap "$widget"
+        _figless_wrap "$widget" "$_figless_wrapped[$widget]"
         ;;
     esac
   done

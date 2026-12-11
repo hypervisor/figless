@@ -21,6 +21,10 @@ public enum ShellMessage: Equatable {
     case preexec
     /// A bound key was pressed and the shell needs a consume/pass verdict.
     case key(Key)
+    /// A paste is starting. Sent before the paste widget runs, because that
+    /// widget may not return, and the pasted buffer may not be reported,
+    /// until the next key is typed.
+    case paste
     case bye
 
     public struct Hello: Equatable {
@@ -221,6 +225,8 @@ extension ShellMessage: Codable {
                 buffer: try c.decodeIfPresent(String.self, forKey: .buffer) ?? "",
                 cursor: try c.decodeIfPresent(Int.self, forKey: .cursor) ?? 0
             ))
+        case "paste":
+            self = .paste
         case "bye":
             self = .bye
         default:
@@ -266,6 +272,8 @@ extension ShellMessage: Codable {
             try c.encode(k.serial, forKey: .serial)
             try c.encode(k.buffer, forKey: .buffer)
             try c.encode(k.cursor, forKey: .cursor)
+        case .paste:
+            try c.encode("paste", forKey: .t)
         case .bye:
             try c.encode("bye", forKey: .t)
         }

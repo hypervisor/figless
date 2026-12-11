@@ -436,6 +436,94 @@ def test_a_deletion_larger_than_the_buffer_is_clamped(shell, host):
     host.wait_for_buffer("ok", timeout=3)
 
 
+# --- paste ------------------------------------------------------------------
+
+# What oh-my-zsh installs in place of zsh's own paste widget. It inserts the
+# text, redraws the line itself, and then waits for the next key so that the
+# pasted text stays highlighted. zsh runs no hook during that wait.
+PASTE_MAGIC = """
+autoload -Uz bracketed-paste-magic
+zle -N bracketed-paste bracketed-paste-magic
+"""
+
+
+@pytest.fixture(params=["", PASTE_MAGIC], ids=["builtin", "bracketed-paste-magic"])
+def pasting_shell(request, host, socket_path):
+    with ZshSession(INTEGRATION, socket_path, rc_extra=request.param) as session:
+        host.wait_for(lambda: bool(host.sessions), what="the shell to connect")
+        yield session
+
+
+def test_a_paste_is_announced_without_waiting_for_another_key(pasting_shell, host):
+    pasting_shell.type("echo ")
+    host.wait_for_buffer("echo ")
+
+    pasting_shell.paste("pasted")
+    host.wait_for(lambda: host.session.pastes == 1, timeout=2, what="the paste to be announced")
+
+
+def test_the_pasted_line_is_reported_after_the_announcement(pasting_shell, host):
+    pasting_shell.type("echo ")
+    host.wait_for_buffer("echo ")
+
+    pasting_shell.paste("pasted")
+    pasting_shell.type("x")
+    host.wait_for_buffer("echo pastedx")
+
+    kinds = [
+        "paste" if message["t"] == "paste" else message.get("buffer")
+        for message in host.session.received
+        if message["t"] == "paste" or "pasted" in message.get("buffer", "")
+    ]
+    assert kinds[0] == "paste", (
+        f"the host saw the pasted text before it was told about the paste: {kinds}"
+    )
+
+
+def test_enter_after_a_paste_runs_the_line(pasting_shell, host):
+    """
+    The popup is up, the user pastes the rest of the command and presses Enter.
+    The suggestions on screen were for the line before the paste, so Enter is
+    the shell's.
+    """
+    # Enter belongs to the popup for as long as it has suggestions up, and a
+    # paste takes them down.
+    host.consume_keys = lambda _key: {
+        "consumed": host.session.pastes == 0,
+        "expectEdit": True,
+    }
+    pasting_shell.type("echo ")
+    host.wait_for_buffer("echo ")
+
+    marker = len(pasting_shell.output)
+    pasting_shell.paste("$((6*7))")
+    pasting_shell.press("enter")
+    # `42` can only come from the line having run.
+    pasting_shell.wait_for_output("42", start=marker)
+
+
+def test_a_paste_widget_installed_later_is_still_announced(shell, host):
+    """oh-my-zsh sourced after figless replaces the paste widget again."""
+    shell.run("autoload -Uz bracketed-paste-magic; "
+              "zle -N bracketed-paste bracketed-paste-magic")
+    shell.type("echo ")
+    host.wait_for_buffer("echo ")
+
+    shell.paste("pasted")
+    host.wait_for(lambda: host.session.pastes == 1, timeout=2, what="the paste to be announced")
+    shell.type("x")
+    host.wait_for_buffer("echo pastedx")
+
+
+def test_a_muted_shell_does_not_announce_a_paste(shell, host):
+    host.session.mute(True)
+    shell.type("echo ")
+    shell.paste("pasted")
+    shell.type("x")
+    time.sleep(0.3)
+    assert host.session.pastes == 0
+
+
 # --- robustness -------------------------------------------------------------
 
 

@@ -25,6 +25,13 @@ enum KeyCode {
   TAB = 48,
 }
 
+// Every other action works on the suggestion list.
+const VISIBILITY_ACTIONS: string[] = [
+  AutocompleteAction.HIDE_AUTOCOMPLETE,
+  AutocompleteAction.SHOW_AUTOCOMPLETE,
+  AutocompleteAction.TOGGLE_AUTOCOMPLETE,
+];
+
 export enum Direction {
   INCREASE = "increase",
   DECREASE = "decrease",
@@ -100,6 +107,15 @@ export const useAutocompleteKeypressCallback = (
         return undefined;
       }
       if (!selectedItem) {
+        return undefined;
+      }
+      // The app forwards a key on what the popup last reported, which can be
+      // a moment out of date. A hidden popup keeps its previous list, and
+      // acting on that list would apply a suggestion that is not on screen.
+      if (
+        useAutocompleteStore.getState().visibleState !== Visibility.VISIBLE &&
+        !VISIBILITY_ACTIONS.includes(action ?? "")
+      ) {
         return undefined;
       }
       switch (action) {

@@ -48,6 +48,13 @@ struct ShellProtocolTests {
         #expect(decoded.cursor == buffer.count)
     }
 
+    @Test("paste round-trips, and decodes from the line the shell writes")
+    func pasteRoundTrips() throws {
+        #expect(try roundTrip(.paste) == .paste)
+        let line = Data(#"{"t":"paste"}"#.utf8)
+        #expect(try ShellWire.decode(ShellMessage.self, from: line) == .paste)
+    }
+
     @Test("an unknown message type is rejected rather than ignored")
     func unknownTypeRejected() {
         let line = Data(#"{"t":"something-new"}"#.utf8)

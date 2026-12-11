@@ -24,6 +24,7 @@ import {
   EditBufferChangedNotificationSchema,
   KeybindingPressedNotificationSchema,
   KeyEventSchema,
+  EventNotificationSchema,
   SettingsChangedNotificationSchema,
   PositionWindowResponseSchema,
   RunProcessResponseSchema,
@@ -129,6 +130,14 @@ export class BrowserHarness {
         }),
         context: this.shellContext(),
       }),
+    });
+  }
+
+  /** What the app relays when the shell says a paste is starting. */
+  paste() {
+    this.sendNotification(NotificationType.NOTIFY_ON_EVENT, {
+      case: "eventNotification",
+      value: create(EventNotificationSchema, { eventName: "paste", payload: "{}" }),
     });
   }
 
